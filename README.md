@@ -133,48 +133,10 @@
 
 ## Стек
 
-**Языки**
-
-<img alt="Rust" src="https://img.shields.io/badge/-Rust-1b2032?style=flat-square&logo=rust&logoColor=white" />
-<img alt="TypeScript" src="https://img.shields.io/badge/-TypeScript-1b2032?style=flat-square&logo=typescript&logoColor=white" />
-<img alt="JavaScript" src="https://img.shields.io/badge/-JavaScript-1b2032?style=flat-square&logo=javascript&logoColor=white" />
-<img alt="Kotlin" src="https://img.shields.io/badge/-Kotlin-1b2032?style=flat-square&logo=kotlin&logoColor=white" />
-<img alt="Luau" src="https://img.shields.io/badge/-Luau-1b2032?style=flat-square" />
-<img alt="Python" src="https://img.shields.io/badge/-Python-1b2032?style=flat-square&logo=python&logoColor=white" />
-<img alt="Bash" src="https://img.shields.io/badge/-Bash-1b2032?style=flat-square&logo=gnubash&logoColor=white" />
-<img alt="HTML5" src="https://img.shields.io/badge/-HTML5-1b2032?style=flat-square&logo=html5&logoColor=white" />
-<img alt="CSS3" src="https://img.shields.io/badge/-CSS3-1b2032?style=flat-square&logo=css3&logoColor=white" />
-
-**Фронтенд**
-
-<img alt="React" src="https://img.shields.io/badge/-React_19-1b2032?style=flat-square&logo=react&logoColor=white" />
-<img alt="SolidJS" src="https://img.shields.io/badge/-SolidJS-1b2032?style=flat-square&logo=solid&logoColor=white" />
-<img alt="Vite" src="https://img.shields.io/badge/-Vite-1b2032?style=flat-square&logo=vite&logoColor=white" />
-<img alt="Tailwind CSS" src="https://img.shields.io/badge/-Tailwind_v4-1b2032?style=flat-square&logo=tailwindcss&logoColor=white" />
-<img alt="Zustand" src="https://img.shields.io/badge/-Zustand-1b2032?style=flat-square" />
-<img alt="three.js" src="https://img.shields.io/badge/-three.js-1b2032?style=flat-square&logo=threedotjs&logoColor=white" />
-<img alt="Motion" src="https://img.shields.io/badge/-Motion-1b2032?style=flat-square" />
-
-**Нативно и данные**
-
-<img alt="Tauri" src="https://img.shields.io/badge/-Tauri_v2-1b2032?style=flat-square&logo=tauri&logoColor=white" />
-<img alt="SQLite" src="https://img.shields.io/badge/-SQLite-1b2032?style=flat-square&logo=sqlite&logoColor=white" />
-<img alt="Android" src="https://img.shields.io/badge/-Android-1b2032?style=flat-square&logo=android&logoColor=white" />
-<img alt="Argon2id" src="https://img.shields.io/badge/-Argon2id-1b2032?style=flat-square" />
-<img alt="AES-256-GCM" src="https://img.shields.io/badge/-AES--256--GCM-1b2032?style=flat-square" />
-<img alt="windows-sys" src="https://img.shields.io/badge/-windows--sys-1b2032?style=flat-square&logo=windows&logoColor=white" />
-<img alt="WebView2" src="https://img.shields.io/badge/-WebView2-1b2032?style=flat-square&logo=microsoftedge&logoColor=white" />
-
-**Инструменты**
-
-<img alt="Cargo" src="https://img.shields.io/badge/-Cargo-1b2032?style=flat-square&logo=rust&logoColor=white" />
-<img alt="pnpm" src="https://img.shields.io/badge/-pnpm-1b2032?style=flat-square&logo=pnpm&logoColor=white" />
-<img alt="Bun" src="https://img.shields.io/badge/-Bun-1b2032?style=flat-square&logo=bun&logoColor=white" />
-<img alt="Nix" src="https://img.shields.io/badge/-Nix-1b2032?style=flat-square&logo=nixos&logoColor=white" />
-<img alt="Git" src="https://img.shields.io/badge/-Git-1b2032?style=flat-square&logo=git&logoColor=white" />
-<img alt="GitHub Actions" src="https://img.shields.io/badge/-GitHub_Actions-1b2032?style=flat-square&logo=githubactions&logoColor=white" />
-<img alt="Clippy" src="https://img.shields.io/badge/-Clippy-1b2032?style=flat-square" />
-<img alt="cargo-audit" src="https://img.shields.io/badge/-cargo--audit-1b2032?style=flat-square" />
+**Языки:** Rust, TypeScript, JavaScript, Kotlin, Luau, Python, Bash, HTML, CSS  
+**Фронтенд:** React, SolidJS, Vite, Tailwind v4, Zustand, three.js, Motion  
+**Нативно и данные:** Tauri v2, SQLite, Android, Argon2id, AES-256-GCM, windows-sys, WebView2  
+**Инструменты:** Cargo, pnpm, Bun, Nix, Git, GitHub Actions, Clippy, cargo-audit
 
 <br />
 
