@@ -1,14 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400" role="img" aria-label="Slasher — local-first software, Rust core, zero telemetry">
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400" role="img" aria-label="Slasher - local-first software, Rust core, zero telemetry">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#05060a"/>
       <stop offset="0.55" stop-color="#070910"/>
       <stop offset="1" stop-color="#0b0e18"/>
-    </linearGradient>
-    <linearGradient id="word" x1="0" y1="0" x2="1" y2="0.35">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="0.55" stop-color="#dcd7ff"/>
-      <stop offset="1" stop-color="#8c7cff"/>
     </linearGradient>
     <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0" stop-color="#8c7cff"/>
@@ -19,11 +14,11 @@
       <stop offset="1" stop-color="#65d6a0"/>
     </linearGradient>
     <radialGradient id="glowA" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#8c7cff" stop-opacity="0.34"/>
+      <stop offset="0" stop-color="#8c7cff" stop-opacity="0.08"/>
       <stop offset="1" stop-color="#8c7cff" stop-opacity="0"/>
     </radialGradient>
     <radialGradient id="glowB" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#65d6a0" stop-opacity="0.18"/>
+      <stop offset="0" stop-color="#65d6a0" stop-opacity="0.04"/>
       <stop offset="1" stop-color="#65d6a0" stop-opacity="0"/>
     </radialGradient>
     <radialGradient id="core" cx="0.4" cy="0.35" r="0.7">
@@ -35,51 +30,32 @@
       <path d="M40 0H0V40" fill="none" stroke="#ffffff" stroke-opacity="0.035" stroke-width="1"/>
     </pattern>
   </defs>
-
   <rect width="1280" height="400" rx="22" fill="url(#bg)"/>
   <rect width="1280" height="400" rx="22" fill="url(#grid)"/>
   <circle cx="1060" cy="120" r="300" fill="url(#glowA)"/>
   <circle cx="1150" cy="360" r="230" fill="url(#glowB)"/>
-
   <g stroke="#ffffff" stroke-opacity="0.16" stroke-width="1.5" stroke-linecap="round">
-    <path d="M34 52h-10v10"/>
-    <path d="M1246 52h10v10"/>
-    <path d="M34 348h-10v-10"/>
-    <path d="M1246 348h10v-10"/>
+    <path d="M34 52h-10v10"/><path d="M1246 52h10v10"/><path d="M34 348h-10v-10"/><path d="M1246 348h10v-10"/>
   </g>
-
-  <text x="72" y="74" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="12.5" letter-spacing="5" fill="#6c7590">DIRFIKS3 — GITHUB PROFILE</text>
-
-  <text x="66" y="198" font-family="'Segoe UI', Inter, 'Helvetica Neue', Arial, sans-serif" font-size="108" font-weight="800" letter-spacing="-2.5" fill="url(#word)">SLASHER</text>
+  <text x="72" y="74" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="12.5" letter-spacing="5" fill="#6c7590">DIRFIKS3 - GITHUB PROFILE</text>
+  <text x="66" y="198" font-family="'Segoe UI', Inter, 'Helvetica Neue', Arial, sans-serif" font-size="108" font-weight="800" letter-spacing="-2.5" fill="#f0f0f4">SLASHER</text>
   <rect x="70" y="218" width="176" height="3" rx="1.5" fill="url(#accent)"/>
-
   <text x="70" y="264" font-family="'Segoe UI', Inter, 'Helvetica Neue', Arial, sans-serif" font-size="21" fill="#aab2ca">Локальные продукты. Rust-ядро. Ноль телеметрии.</text>
   <text x="70" y="298" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="13" letter-spacing="2.6" fill="#6f7896">WINDOWS · LINUX · ANDROID</text>
-
   <g font-family="'Segoe UI', Inter, 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="600">
-    <rect x="70" y="326" width="100" height="30" rx="15" fill="#101422" stroke="#2c3350"/>
-    <text x="120" y="346" text-anchor="middle" fill="#c9d0e4">VoidVault</text>
-    <rect x="180" y="326" width="96" height="30" rx="15" fill="#101422" stroke="#2c3350"/>
-    <text x="228" y="346" text-anchor="middle" fill="#c9d0e4">VoidCode</text>
-    <rect x="286" y="326" width="116" height="30" rx="15" fill="#101422" stroke="#2c3350"/>
-    <text x="344" y="346" text-anchor="middle" fill="#c9d0e4">VoidTweaker</text>
-    <rect x="412" y="326" width="102" height="30" rx="15" fill="#101422" stroke="#2c3350"/>
-    <text x="463" y="346" text-anchor="middle" fill="#c9d0e4">VoidTrack</text>
-    <rect x="524" y="326" width="94" height="30" rx="15" fill="#101422" stroke="#2c3350"/>
-    <text x="571" y="346" text-anchor="middle" fill="#c9d0e4">voidroid</text>
+    <rect x="70" y="326" width="100" height="30" rx="15" fill="#101422" stroke="#2c3350"/><text x="120" y="346" text-anchor="middle" fill="#c9d0e4">VoidVault</text>
+    <rect x="180" y="326" width="96" height="30" rx="15" fill="#101422" stroke="#2c3350"/><text x="228" y="346" text-anchor="middle" fill="#c9d0e4">VoidCode</text>
+    <rect x="286" y="326" width="116" height="30" rx="15" fill="#101422" stroke="#2c3350"/><text x="344" y="346" text-anchor="middle" fill="#c9d0e4">VoidTweaker</text>
+    <rect x="412" y="326" width="102" height="30" rx="15" fill="#101422" stroke="#2c3350"/><text x="463" y="346" text-anchor="middle" fill="#c9d0e4">VoidTrack</text>
+    <rect x="524" y="326" width="94" height="30" rx="15" fill="#101422" stroke="#2c3350"/><text x="571" y="346" text-anchor="middle" fill="#c9d0e4">voidroid</text>
   </g>
-
   <g>
-    <circle cx="1042" cy="198" r="168" fill="none" stroke="#ffffff" stroke-opacity="0.05"/>
-    <circle cx="1042" cy="198" r="168" fill="none" stroke="#8c7cff" stroke-opacity="0.45" stroke-width="1.5" stroke-dasharray="2 10" stroke-linecap="round"/>
-    <circle cx="1042" cy="198" r="128" fill="none" stroke="#8c7cff" stroke-opacity="0.16" stroke-width="1.5"/>
-    <circle cx="1042" cy="198" r="86" fill="url(#core)" stroke="#8c7cff" stroke-opacity="0.35" stroke-width="1.5"/>
-
+    <circle cx="1042" cy="198" r="168" fill="none" stroke="#ffffff" stroke-opacity="0.06" stroke-width="1"/>
+    <circle cx="1042" cy="198" r="128" fill="none" stroke="#8c7cff" stroke-opacity="0.12" stroke-width="1.5"/>
+    <circle cx="1042" cy="198" r="86" fill="url(#core)" stroke="#8c7cff" stroke-opacity="0.28" stroke-width="1.5"/>
     <path d="M1008 254 L1042 144 L1060 144 L1026 254 Z" fill="url(#slash)" opacity="0.95"/>
     <path d="M1044 254 L1078 144 L1096 144 L1062 254 Z" fill="url(#slash)" opacity="0.95"/>
-
-    <circle cx="1192" cy="128" r="5.5" fill="#65d6a0"/>
-    <circle cx="890" cy="288" r="4" fill="#8c7cff"/>
-    <circle cx="1214" cy="262" r="2.5" fill="#8c7cff" opacity="0.7"/>
+    <circle cx="1192" cy="128" r="5.5" fill="#65d6a0" opacity="0.8"/>
+    <circle cx="890" cy="288" r="4" fill="#8c7cff" opacity="0.7"/>
   </g>
 </svg>

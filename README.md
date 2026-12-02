@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/hero.svg" width="100%" alt="Slasher — локальные продукты, Rust-ядро, ноль телеметрии" />
+  <img src="assets/hero.svg" width="100%" alt="Slasher - локальные продукты, Rust-ядро, ноль телеметрии" />
 </div>
 
 <div align="center">
@@ -11,7 +11,7 @@
 </div>
 
 <div align="center">
-  <img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=500&size=19&duration=3000&pause=800&color=8C7CFF&center=true&vCenter=true&width=820&height=42&lines=local-first+software;Rust+core+%C2%B7+TypeScript+shell;Windows+%C2%B7+Linux+%C2%B7+Android;no+cloud+%C2%B7+no+accounts+%C2%B7+no+telemetry" alt="local-first software, Rust core, Windows Linux Android, no cloud no accounts no telemetry" />
+  <sub><code>local-first</code> · <code>Rust core</code> · <code>Windows / Linux / Android</code> · <code>no cloud, no accounts, no telemetry</code></sub>
 </div>
 
 <div align="center">
@@ -26,28 +26,7 @@
 
 ## Кто это
 
-Мне 13, и я пишу софт, которым пользуюсь сам каждый день. Это не демки для галочки: у проектов есть установщики, релизы под три ОС, тесты, CI и раздел с честными ограничениями.
-
-Основной язык — **Rust**, оболочка — **TypeScript**. Люблю нативные окна вместо Electron, SQLite вместо облака и Argon2id вместо фразы «пароли хранятся в зашифрованном виде».
-
-<br />
-
-<table>
-  <tr>
-    <td width="33%" valign="top">
-      <b>Локально</b><br />
-      <sub>Нет аккаунта — нет сервера, который однажды отключат. Данные лежат в файле рядом с приложением, и это можно проверить.</sub>
-    </td>
-    <td width="33%" valign="top">
-      <b>Нативно</b><br />
-      <sub>Tauri v2 и Rust вместо Chromium-обёртки: установщик меньше, память не утекает в пустоту, окно рисует система.</sub>
-    </td>
-    <td width="33%" valign="top">
-      <b>Честно</b><br />
-      <sub>У каждого проекта есть список того, что не работает, кому это не поможет и чем это грозит. Без «военной» защиты и маркетинга.</sub>
-    </td>
-  </tr>
-</table>
+Мне 13, пишу софт, которым пользуюсь сам. Основной язык - Rust, оболочка - TypeScript. Делаю локальные штуки: без аккаунтов, без облака, без телеметрии. У проектов есть установщики, релизы, тесты и честный список ограничений.
 
 <br />
 
@@ -57,52 +36,44 @@
 
 ### [VoidVault](https://github.com/Dirfiks3/VoidVault) &nbsp;`v0.4.0`
 
-<a href="https://github.com/Dirfiks3/VoidVault/releases/latest"><img src="assets/voidvault.png" width="100%" alt="VoidVault — офлайн-менеджер паролей и 2FA" /></a>
+<a href="https://github.com/Dirfiks3/VoidVault/releases/latest"><img src="assets/voidvault.svg" width="100%" alt="VoidVault - офлайн-менеджер паролей и 2FA" /></a>
 
 Офлайн-менеджер паролей и 2FA без аккаунтов, облака и телеметрии. Мастер-ключ живёт только в памяти Rust: Argon2id, AES-256-GCM, `mlock`/`VirtualLock`, автоблокировка. В 0.4.0 появились опциональный файл ключа, защита от захвата экрана (`WDA_EXCLUDEFROMCAPTURE` на Windows, `FLAG_SECURE` на Android) и воспроизводимый Nix devShell.
 
-`Rust` · `Tauri v2` · `React 19` · `SQLite` · `Argon2id` · `AES-256-GCM` · `MIT`
-
-<sub><a href="https://github.com/Dirfiks3/VoidVault/releases/latest">Windows · Linux · macOS</a> &nbsp;·&nbsp; 61 юнит-тест + source hygiene &nbsp;·&nbsp; SHA-256 и GitHub Attestations на каждый релиз</sub>
+<sub>`Rust` `Tauri v2` `React 19` `SQLite` `Argon2id` `AES-256-GCM` · <a href="https://github.com/Dirfiks3/VoidVault/releases/latest">Win / Linux / macOS</a> · 61 тест + source hygiene · SHA-256 + attestations</sub>
 
 <br />
 <br />
 
 ### [VoidCode](https://github.com/Dirfiks3/voidcode) &nbsp;`v2.1.4`
 
-<a href="https://github.com/Dirfiks3/voidcode/releases/latest"><img src="assets/voidcode.png" width="100%" alt="VoidCode — локальная среда для работы с кодом и AI" /></a>
+<a href="https://github.com/Dirfiks3/voidcode/releases/latest"><img src="assets/voidcode.svg" width="100%" alt="VoidCode - локальная среда для работы с кодом и AI" /></a>
 
-Локальная среда для кода и AI: Tauri v2 вместо Electron, встроенный CLI стартует на loopback-порту и умирает вместе с приложением. Liquid Glass, свои обои, редактор тем, Privacy Shield, полные русский и английский интерфейсы. Установщик для Windows — один `.exe`, без Node, Bun и ручного запуска сервера.
+Локальная среда для кода и AI: Tauri v2 вместо Electron, встроенный CLI стартует на loopback-порту и умирает вместе с приложением. Liquid Glass, свои обои, редактор тем, Privacy Shield, полные русский и английский интерфейсы. Установщик для Windows - один `.exe`, без Node, Bun и ручного запуска сервера.
 
-`Tauri v2` · `Rust` · `SolidJS` · `TypeScript` · `Bun` · `MIT`
-
-<sub><a href="https://github.com/Dirfiks3/voidcode/releases/latest">Windows x64</a> &nbsp;·&nbsp; собрано на базе OpenCode &nbsp;·&nbsp; ~150 МБ установщик вместо Electron-гиганта</sub>
+<sub>`Tauri v2` `Rust` `SolidJS` `TypeScript` `Bun` · <a href="https://github.com/Dirfiks3/voidcode/releases/latest">Windows x64</a> · на базе OpenCode · ~150 МБ установщик</sub>
 
 <br />
 <br />
 
 ### [VoidTweaker](https://github.com/Dirfiks3/VoidTweaker) &nbsp;`v0.2.0`
 
-<a href="https://github.com/Dirfiks3/VoidTweaker/releases/latest"><img src="assets/voidtweaker.svg" width="100%" alt="VoidTweaker — системный твикер для Windows 10 и 11" /></a>
+<a href="https://github.com/Dirfiks3/VoidTweaker/releases/latest"><img src="assets/voidtweaker.svg" width="100%" alt="VoidTweaker - системный твикер для Windows 10 и 11" /></a>
 
-Твикер Windows 10/11: реестр, службы, сеть, схема питания, NVIDIA/AMD, debloat и очистка. Перед первым изменением пишет `backup.json` — откат возвращает ровно исходное состояние, вплоть до сырых байт значения реестра. AMOLED-интерфейс, нижний док с liquid glass, никакого фонового агента.
+Твикер Windows 10/11: реестр, службы, сеть, схема питания, NVIDIA/AMD, debloat и очистка. Перед первым изменением пишет `backup.json` - откат возвращает ровно исходное состояние, вплоть до сырых байт значения реестра. AMOLED-интерфейс, нижний док с liquid glass, никакого фонового агента.
 
-`Rust` · `Tauri v2` · `React` · `TypeScript` · `winreg` · `windows-sys`
-
-<sub><a href="https://github.com/Dirfiks3/VoidTweaker/releases/latest">Windows 10/11</a> &nbsp;·&nbsp; проприетарная лицензия &nbsp;·&nbsp; 7 экранов, полный бэкап и откат</sub>
+<sub>`Rust` `Tauri v2` `React` `TypeScript` `winreg` · <a href="https://github.com/Dirfiks3/VoidTweaker/releases/latest">Windows 10/11</a> · проприетарная лицензия · бэкап и откат</sub>
 
 <br />
 <br />
 
 ### [VoidTrack](https://github.com/Dirfiks3/Voidtrack) &nbsp;`v0.2.0`
 
-<a href="https://github.com/Dirfiks3/Voidtrack/releases/latest"><img src="assets/voidtrack.png" width="100%" alt="VoidTrack — приватный трекер привычек" /></a>
+<a href="https://github.com/Dirfiks3/Voidtrack/releases/latest"><img src="assets/voidtrack.svg" width="100%" alt="VoidTrack - приватный трекер привычек" /></a>
 
-Приватный трекер привычек для Windows, Linux и Android. Данные — только в локальной SQLite, бэкап — собственный текстовый формат `.track`. Серии, heatmap на 13 недель, интерактивная 3D-неделя на three.js, напоминания с шаблонами, тихими часами и кнопкой «Отметил» прямо в уведомлении.
+Приватный трекер привычек для Windows, Linux и Android. Данные - только в локальной SQLite, бэкап - собственный текстовый формат `.track`. Серии, heatmap на 13 недель, интерактивная 3D-неделя на three.js, напоминания с шаблонами, тихими часами и кнопкой «Отметил» прямо в уведомлении.
 
-`Tauri v2` · `Rust` · `React 19` · `three.js` · `Zustand` · `Kotlin`
-
-<sub><a href="https://github.com/Dirfiks3/Voidtrack/releases/latest">Windows · Linux · Android</a> &nbsp;·&nbsp; 100% offline &nbsp;·&nbsp; подписанный APK для ARM64</sub>
+<sub>`Tauri v2` `Rust` `React 19` `three.js` `Zustand` · <a href="https://github.com/Dirfiks3/Voidtrack/releases/latest">Win / Linux / Android</a> · 100% offline · подписанный APK</sub>
 
 <br />
 
@@ -110,19 +81,15 @@
 
 <table>
   <tr>
-    <td width="34%" valign="top">
+    <td width="50%" valign="top">
       <b><a href="https://github.com/Dirfiks3/voidroid">voidroid</a></b> <code>v1.0.0</code><br />
       <sub>Деблоатнутая и захардённая LineageOS 22.1 (Android 15) для Galaxy A51: ASLR и ptrace, TCP BBR, Quad9, watchdog против бутлупа, своя бутанимация и утилита <code>voidfetch</code>.</sub><br /><br />
       <sub><code>Shell</code> · <code>Android</code> · <code>LineageOS</code></sub>
     </td>
-    <td width="34%" valign="top">
+    <td width="50%" valign="top">
       <b><a href="https://github.com/Dirfiks3/lfs-gentoo-tui">lfs-gentoo-tui</a></b><br />
       <sub>Симулятор установки Linux From Scratch и Gentoo в браузере: реальные таймеры компиляции, живой лог ядра, выбор KDE/GNOME/XFCE/i3 и рабочий стол с окнами и терминалом.</sub><br /><br />
       <sub><code>Vanilla JS</code> · <code>CSS</code> · <code>без сборки</code></sub>
-    </td>
-    <td width="32%" valign="top">
-      <b>Ещё в работе</b><br />
-      <sub>Идеи на стыке локальных данных и нативного UI. Всё, что дойдёт до релиза, появится здесь с установщиком и честным списком ограничений.</sub>
     </td>
   </tr>
 </table>
@@ -152,9 +119,9 @@
 
 ## Принципы
 
-1. **Локально по умолчанию.** Аккаунт и сервер — это точка отказа, которую нельзя починить. Данные живут в файле, который видно в проводнике.
+1. **Локально по умолчанию.** Аккаунт и сервер - это точка отказа, которую нельзя починить. Данные живут в файле, который видно в проводнике.
 2. **Нативные окна, не Electron.** Tauri v2 и Rust: меньше установщик, меньше памяти, меньше слоёв между кодом и системой.
-3. **Ограничения написаны, а не спрятаны.** Если твик ломает достижения Xbox или защита не спасает от камеры — это будет в README, а не в мелком шрифте.
+3. **Ограничения написаны, а не спрятаны.** Если твик ломает достижения Xbox или защита не спасает от камеры - это будет в README, а не в мелком шрифте.
 4. **Безопасность без театра.** Никаких anti-debug, anti-VM и обфускации. Только Argon2id, сравнение в constant-time, фиксация памяти и внятная модель угроз.
 5. **Сборка проверяема.** CI на трёх ОС, `SHA256SUMS-*.txt` и GitHub Attestations: бинарник можно сверить с коммитом, а не верить на слово.
 
@@ -164,10 +131,10 @@
 
 ## Сейчас
 
-- **VoidVault 0.4.0** — вышел 2 декабря 2026: Screen Shield, файл ключа, Nix devShell, 61 тест.
-- **VoidCode 2.1.4** — локальная AI-среда с встроенным CLI, стабильный установщик для Windows.
-- **VoidTweaker 0.2.0** — пет-проект, дальше проверка сборок на чистых Windows 10 и 11.
-- **Учусь** — писать меньше кода, который потом придётся объяснять.
+- **VoidVault 0.4.0** - вышел 2 декабря 2026: Screen Shield, файл ключа, Nix devShell, 61 тест.
+- **VoidCode 2.1.4** - локальная AI-среда с встроенным CLI, стабильный установщик для Windows.
+- **VoidTweaker 0.2.0** - пет-проект, дальше проверка сборок на чистых Windows 10 и 11.
+- **Учусь** - писать меньше кода, который потом придётся объяснять.
 
 <br />
 
@@ -183,7 +150,7 @@
 <br />
 
 <div align="center">
-  <sub>Пишу девлог в Telegram — там сборки, скриншоты и разборы того, что сломалось. Фидбек по любому проекту лучше всего в issue: так он не потеряется.</sub>
+  <sub>Пишу девлог в Telegram - там сборки, скриншоты и разборы того, что сломалось. Фидбек по любому проекту лучше всего в issue: так он не потеряется.</sub>
 </div>
 
 <br />
