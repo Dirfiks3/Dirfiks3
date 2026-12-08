@@ -9,6 +9,8 @@ Data sources (all free, no third-party accounts):
 The script only uses the Python standard library. It writes:
   assets/studio.svg
   assets/stats.svg
+  assets/languages.svg
+  assets/commits.svg
 
 Usage:
   GITHUB_TOKEN=... python3 scripts/generate_profile.py
@@ -53,8 +55,19 @@ LANG_STYLE: dict[str, tuple[str, str]] = {
     "CSS": ("#5b8dd9", "CSS"),
     "Kotlin": ("#b072e8", "KT"),
     "Lua": ("#6c8cff", "LUA"),
+    "Luau": ("#00a2ff", "LUAU"),
+    "MDX": ("#fcb32c", "MDX"),
+    "Nix": ("#7e7eff", "NIX"),
+    "PowerShell": ("#4f8cc9", "PS"),
+    "Dockerfile": ("#4f7fa8", "DOCKER"),
     "C++": ("#f34b7d", "C++"),
 }
+
+LANG_COLOR = {name: style[0] for name, style in LANG_STYLE.items()}
+
+
+def lang_color(name: str) -> str:
+    return LANG_COLOR.get(name, "#7f8ea3")
 
 WMO = {
     0: ("CLEAR", "clear"),
@@ -179,21 +192,32 @@ def repositories() -> list[dict[str, Any]]:
     return repos
 
 
-def used_languages(repos: list[dict[str, Any]]) -> list[str]:
-    found: set[str] = set()
-    for repo in repos[:15]:
+def language_stats(repos: list[dict[str, Any]]) -> tuple[list[str], list[dict[str, Any]]]:
+    """Aggregate bytes per language across every owned repository."""
+    totals: dict[str, int] = {}
+    for repo in repos[:30]:
         url = repo.get("languages_url")
-        if not url:
-            continue
-        try:
-            body, _ = http_json(url, token=TOKEN)
-            if isinstance(body, dict):
-                found.update(body.keys())
-        except Exception:  # noqa: BLE001 - optional decoration
-            continue
+        if url:
+            try:
+                body, _ = http_json(url, token=TOKEN)
+                if isinstance(body, dict):
+                    for name, size in body.items():
+                        totals[name] = totals.get(name, 0) + int(size or 0)
+            except Exception:  # noqa: BLE001 - optional decoration
+                pass
         lang = repo.get("language")
-        if lang:
-            found.add(lang)
+        if lang and lang not in totals:
+            totals[lang] = 1
+    total = sum(totals.values())
+    rows = [
+        {"name": name, "bytes": size,
+         "percent": (size / total * 100) if total else 0.0,
+         "color": lang_color(name)}
+        for name, size in totals.items()
+    ]
+    rows.sort(key=lambda row: row["bytes"], reverse=True)
+
+    found = set(totals)
     # The five spine languages are always present; the sixth slot follows real data.
     curated = ["Rust", "TypeScript", "C", "Assembly", "Python"]
     ordered = [lang for lang in curated if lang in found]
@@ -203,7 +227,7 @@ def used_languages(repos: list[dict[str, Any]]) -> list[str]:
     for lang in STACK:
         if lang not in ordered and len(ordered) < 6:
             ordered.append(lang)
-    return ordered[:6]
+    return ordered[:6], rows
 
 
 def recent_commits(repos: list[dict[str, Any]]) -> list[dict[str, str]]:
@@ -429,7 +453,7 @@ def render_studio(w: dict[str, Any], commits: list[dict[str, str]],
         '<feGaussianBlur stdDeviation="7"/>'
         '</filter>'
         '<clipPath id="windowClip"><rect x="34" y="42" width="214" height="122"/>'
-        '</clipPath><clipPath id="screenClip"><rect x="294" y="160" width="310" height="118"/>'
+        '</clipPath><clipPath id="screenClip"><rect x="300" y="144" width="312" height="110"/>'
         '</clipPath>'
     )
     p.append("</defs>")
@@ -571,36 +595,36 @@ def render_studio(w: dict[str, Any], commits: list[dict[str, str]],
     p.append(rect(617, 241, 2, 5, "#7d8aa8", 'opacity="0.45"'))
     p.append(rect(622, 238, 2, 8, "#7d8aa8", 'opacity="0.35"'))
 
-    # Monitor
-    p.append(rect(286, 116, 340, 156, "#151a29", 'stroke="#343d5c"'))
-    p.append(rect(294, 124, 324, 140, "#0a0e19", 'stroke="#232a40"'))
-    p.append(rect(294, 160, 310, 118, "url(#screen)"))
-    p.append(rect(294, 160, 310, 18, "#0c1424"))
-    p.append(rect(294, 178, 310, 1, "#26324e"))
-    p.append(rect(300, 166, 5, 5, "#ff6b81"))
-    p.append(rect(309, 166, 5, 5, "#ffd36e"))
-    p.append(rect(318, 166, 5, 5, "#65d6a0"))
-    p.append(txt(331, 172, f"commits.log — @{USER}", 7.2, "#7888a8"))
-    p.append(rect(500, 166, 98, 6, "#151e31"))
-    p.append(rect(502, 167, 24, 4, "#3b4d73"))
+    # Monitor: bezel, screen and stand share exact edges so nothing floats.
+    p.append(rect(286, 112, 340, 156, "#151a29", 'stroke="#343d5c"'))
+    p.append(rect(294, 120, 324, 140, "#0a0e19", 'stroke="#232a40"'))
+    p.append(rect(300, 126, 312, 128, "url(#screen)"))
+    p.append(rect(300, 126, 312, 18, "#0c1424"))
+    p.append(rect(300, 144, 312, 1, "#26324e"))
+    p.append(rect(306, 132, 5, 5, "#ff6b81"))
+    p.append(rect(315, 132, 5, 5, "#ffd36e"))
+    p.append(rect(324, 132, 5, 5, "#65d6a0"))
+    p.append(txt(337, 138, f"commits.log — @{USER}", 7.2, "#7888a8"))
+    p.append(rect(506, 132, 96, 6, "#151e31"))
+    p.append(rect(508, 133, 24, 4, "#3b4d73"))
     p.append('<g clip-path="url(#screenClip)">')
-    p.append(rect(294, 179, 310, 99, "url(#scan)"))
+    p.append(rect(300, 145, 312, 109, "url(#scan)"))
     if commits:
         for i, commit in enumerate(commits[:8]):
-            ly = 191 + i * 11.2
+            ly = 161 + i * 11
             sha = (commit.get("sha") or "")[:5]
             msg = trunc(commit.get("msg") or "no message", 52)
             color = "#9fd8ff" if i != 7 else "#8ff0c3"
-            p.append(txt(301, ly, f"{sha:>5}", 7.4, "#52627f"))
-            p.append(txt(339, ly, msg, 7.6, color))
+            p.append(txt(307, ly, f"{sha:>5}", 7.3, "#52627f"))
+            p.append(txt(345, ly, msg, 7.5, color))
     else:
-        p.append(txt(301, 198, "offline: no commits fetched", 8, "#ff8aa5"))
-        p.append(txt(301, 212, "run the workflow with GITHUB_TOKEN", 7.4, "#6e7f9d"))
-    p.append(txt(301, 276, "› _", 8, "#8ff0c3"))
+        p.append(txt(307, 168, "offline: no commits fetched", 8, "#ff8aa5"))
+        p.append(txt(307, 182, "run the workflow with GITHUB_TOKEN", 7.4, "#6e7f9d"))
+    p.append(txt(307, 248, "› _", 8, "#8ff0c3"))
     p.append("</g>")
-    p.append(rect(440, 272, 44, 7, "#252b42"))
-    p.append(rect(420, 279, 84, 7, "#20263b"))
-    p.append(rect(294, 124, 3, 140, "#ffffff", 'opacity="0.04"'))
+    p.append(rect(440, 268, 44, 8, "#252b42"))
+    p.append(rect(420, 276, 84, 6, "#20263b"))
+    p.append(rect(294, 120, 3, 140, "#ffffff", 'opacity="0.04"'))
 
     # Gaming chair + sleeping cat
     p.append(rect(748, 208, 94, 94, "#1c1c2f", 'stroke="#353552"'))
@@ -738,6 +762,183 @@ def render_stats(user: dict[str, Any], repos: list[dict[str, Any]],
     return "".join(p)
 
 
+def fmt_bytes(value: int) -> str:
+    size = float(value)
+    for unit in ("B", "KB", "MB", "GB"):
+        if size < 1024 or unit == "GB":
+            return f"{size:.1f} {unit}" if unit != "B" else f"{int(size)} B"
+        size /= 1024
+    return f"{size:.1f} GB"
+
+
+def relative_time(iso: str) -> str:
+    try:
+        stamp = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+        delta = datetime.now(timezone.utc) - stamp.astimezone(timezone.utc)
+        seconds = max(0, int(delta.total_seconds()))
+        if seconds < 60:
+            return "now"
+        if seconds < 3600:
+            return f"{seconds // 60}m ago"
+        if seconds < 86400:
+            return f"{seconds // 3600}h ago"
+        if seconds < 86400 * 30:
+            return f"{seconds // 86400}d ago"
+        return stamp.strftime("%Y-%m-%d")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def render_languages(rows: list[dict[str, Any]], repo_count: int) -> str:
+    total_bytes = sum(int(row["bytes"]) for row in rows)
+    max_pct = max((float(row["percent"]) for row in rows), default=1.0) or 1.0
+    now = datetime.now(MOSCOW).strftime("%Y-%m-%d %H:%M")
+    p: list[str] = []
+    p.append(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="340" '
+        'viewBox="0 0 900 340" role="img" aria-labelledby="langTitle langDesc" '
+        'shape-rendering="crispEdges">'
+    )
+    p.append(
+        '<title id="langTitle">Dirfiks3 language distribution</title>'
+        '<desc id="langDesc">Percentage of code by language across all public repositories.</desc>'
+    )
+    p.append("<defs>")
+    p.append(
+        '<linearGradient id="lgbg" x1="0" y1="0" x2="1" y2="1">'
+        '<stop offset="0" stop-color="#070910"/><stop offset="0.55" stop-color="#0a0d17"/>'
+        '<stop offset="1" stop-color="#0e1220"/></linearGradient>'
+        '<pattern id="lggrid" width="30" height="30" patternUnits="userSpaceOnUse">'
+        '<path d="M30 0H0V30" fill="none" stroke="#1b2238" stroke-width="1" opacity="0.45"/>'
+        '</pattern>'
+    )
+    p.append("</defs>")
+    p.append(rect(0, 0, 900, 340, "url(#lgbg)"))
+    p.append(rect(0, 0, 900, 340, "url(#lggrid)"))
+
+    p.append(rect(24, 24, 6, 12, "#8c7cff"))
+    p.append(txt(40, 35, "LANGUAGE MAP / ALL PUBLIC REPOS", 11, "#dbe4ff", weight=700,
+                 extra='letter-spacing="2.2"'))
+    p.append(txt(876, 34, f"LIVE · SYNC {now} MSK", 8, "#6e7f9d", anchor="end",
+                 extra='letter-spacing="0.8"'))
+    p.append(rect(24, 46, 852, 1, "#26304a"))
+    p.append(txt(24, 60, f"@{USER}  ·  {repo_count} REPOS  ·  {fmt_bytes(total_bytes)} OF CODE",
+                 7.4, "#56647f", extra='letter-spacing="0.8"'))
+
+    # stacked distribution bar
+    bar_x, bar_y, bar_w, bar_h = 24, 72, 852, 20
+    cursor = float(bar_x)
+    for row in rows:
+        width = float(row["percent"]) / 100.0 * bar_w
+        if width <= 0:
+            continue
+        p.append(rect(cursor, bar_y, width, bar_h, str(row["color"])))
+        cursor += width
+    p.append(rect(bar_x, bar_y, bar_w, 1, "#ffffff", 'opacity="0.08"'))
+
+    for i, row in enumerate(rows[:14]):
+        col = 0 if i < 7 else 1
+        line = i if col == 0 else i - 7
+        x0 = 24 if col == 0 else 462
+        y0 = 132 + line * 24
+        pct = float(row["percent"])
+        bar_len = max(1.0, pct / max_pct * 150.0) if pct > 0 else 0.0
+        p.append(rect(x0, y0 - 8, 9, 9, str(row["color"])))
+        p.append(txt(x0 + 16, y0, trunc(row["name"], 18), 8.6, "#c9d4e8", weight=700))
+        p.append(rect(x0 + 150, y0 - 6, 150, 4, "#151b2b"))
+        if bar_len:
+            p.append(rect(x0 + 150, y0 - 6, bar_len, 4, str(row["color"])))
+        p.append(txt(x0 + 320, y0, f"{pct:.2f}%", 8.6, "#e7eeff", anchor="end", weight=700))
+        p.append(txt(x0 + 405, y0, fmt_bytes(int(row["bytes"])), 7.0, "#56647f", anchor="end"))
+
+    p.append(rect(24, 314, 852, 1, "#1d2539"))
+    p.append(txt(24, 327, "BYTES FROM GITHUB LANGUAGES API  /  NO THIRD-PARTY STATS",
+                 7, "#43506b", extra='letter-spacing="0.8"'))
+    p.append(txt(876, 327, "AUTO-GENERATED", 7, "#43506b", anchor="end",
+                 extra='letter-spacing="1"'))
+    p.append("</svg>")
+    return "".join(p)
+
+
+def render_commits(commits: list[dict[str, str]]) -> str:
+    now = datetime.now(MOSCOW).strftime("%Y-%m-%d %H:%M")
+    rows = commits[:8]
+    p: list[str] = []
+    p.append(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="340" '
+        'viewBox="0 0 900 340" role="img" aria-labelledby="commitTitle commitDesc" '
+        'shape-rendering="crispEdges">'
+    )
+    p.append(
+        '<title id="commitTitle">Dirfiks3 commit branch</title>'
+        '<desc id="commitDesc">Live branch with the latest commits from the Dirfiks3 repositories.</desc>'
+    )
+    p.append("<defs>")
+    p.append(
+        '<linearGradient id="cgbg" x1="0" y1="0" x2="1" y2="1">'
+        '<stop offset="0" stop-color="#070910"/><stop offset="0.55" stop-color="#0a0d17"/>'
+        '<stop offset="1" stop-color="#0e1220"/></linearGradient>'
+        '<pattern id="cggrid" width="30" height="30" patternUnits="userSpaceOnUse">'
+        '<path d="M30 0H0V30" fill="none" stroke="#1b2238" stroke-width="1" opacity="0.45"/>'
+        '</pattern>'
+        '<filter id="cglow" x="-40%" y="-40%" width="180%" height="180%">'
+        '<feGaussianBlur stdDeviation="3" result="b"/>'
+        '<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
+    )
+    p.append("</defs>")
+    p.append(rect(0, 0, 900, 340, "url(#cgbg)"))
+    p.append(rect(0, 0, 900, 340, "url(#cggrid)"))
+
+    p.append(rect(24, 24, 6, 12, "#65d6a0"))
+    p.append(txt(40, 35, "COMMIT BRANCH / LIVE", 11, "#dbe4ff", weight=700,
+                 extra='letter-spacing="2.2"'))
+    p.append(txt(876, 34, f"SYNC {now} MSK", 8, "#6e7f9d", anchor="end",
+                 extra='letter-spacing="0.8"'))
+    p.append(rect(24, 46, 852, 1, "#26304a"))
+    p.append(txt(24, 60, f"main  ·  last {len(rows)} commits  ·  @{USER}",
+                 7.4, "#56647f", extra='letter-spacing="0.8"'))
+
+    if rows:
+        top_y = 88
+        step = 28
+        last_y = top_y + (len(rows) - 1) * step
+        p.append(f'<path d="M72 {top_y - 8}V{last_y + 12}" fill="none" '
+                 'stroke="#394564" stroke-width="2"/>')
+        # decorative side lane that rejoins the main branch
+        for branch_index in (2, 5):
+            if branch_index < len(rows):
+                by = top_y + branch_index * step
+                p.append(f'<path d="M72 {by}C92 {by - 12} 108 {by + 12} 126 {by}'
+                         f'C108 {by + 16} 88 {by + 22} 72 {by + step}" fill="none" '
+                         'stroke="#8c7cff" stroke-width="2" opacity="0.55"/>')
+                p.append(rect(122, by - 4, 8, 8, "#8c7cff", 'opacity="0.8"'))
+        for i, commit in enumerate(rows):
+            cy = top_y + i * step
+            accent = ("#8c7cff", "#65d6a0", "#ff79d8")[i % 3]
+            p.append(rect(67, cy - 5, 10, 10, accent, 'stroke="#070910"'))
+            p.append(rect(69, cy - 3, 6, 6, "#0b0f1a", f'opacity="0.55"'))
+            repo = trunc(commit.get("repo") or "repo", 18)
+            sha = (commit.get("sha") or "")[:7]
+            msg = trunc(commit.get("msg") or "no message", 76)
+            when = relative_time(commit.get("date") or "")
+            p.append(txt(150, cy - 6, f"{repo}  ·  {sha}", 7.2, "#667792"))
+            p.append(txt(150, cy + 8, msg, 8.6, "#c9d4e8"))
+            p.append(txt(876, cy - 6, when, 7.2, "#667792", anchor="end"))
+            if i < len(rows) - 1:
+                p.append(rect(150, cy + 15, 726, 1, "#151c2d", 'opacity="0.8"'))
+    else:
+        p.append(txt(72, 150, "offline: no commits fetched", 10, "#ff8aa5", weight=700))
+        p.append(txt(72, 168, "run the workflow with GITHUB_TOKEN", 8, "#6e7f9d"))
+
+    p.append(rect(24, 314, 852, 1, "#1d2539"))
+    p.append(txt(24, 327, "MAIN BRANCH  /  GITHUB REST API  /  UPDATED EVERY 6 HOURS",
+                 7, "#43506b", extra='letter-spacing="0.8"'))
+    p.append(txt(876, 327, "AUTO-GENERATED", 7, "#43506b", anchor="end",
+                 extra='letter-spacing="1"'))
+    p.append("</svg>")
+    return "".join(p)
+
+
 def main() -> int:
     ASSETS.mkdir(parents=True, exist_ok=True)
     log(f"token: {'present' if TOKEN else 'absent (public API fallback)'}")
@@ -745,7 +946,7 @@ def main() -> int:
     w = weather()
     user = user_info()
     repos = repositories()
-    langs = used_languages(repos)
+    langs, language_rows = language_stats(repos)
     all_commits = recent_commits(repos)
     commits_log = all_commits[:8]
     commit_total = total_commits(repos)
@@ -760,13 +961,19 @@ def main() -> int:
     log(f"repos: {len(repos)}, commits: {commit_total}, streak: "
         f"{contrib.get('current')}/{contrib.get('best')}")
     log(f"log lines: {len(commits_log)}; languages: {', '.join(langs)}")
+    log("language share: " + ", ".join(
+        f"{row['name']} {row['percent']:.1f}%" for row in language_rows[:6]))
 
     studio = render_studio(w, commits_log, langs, user)
     stats = render_stats(user, repos, cards, commit_total, contrib)
+    languages = render_languages(language_rows, len(repos))
+    commits_svg = render_commits(all_commits[:8])
 
     (ASSETS / "studio.svg").write_text(studio, encoding="utf-8")
     (ASSETS / "stats.svg").write_text(stats, encoding="utf-8")
-    log("wrote assets/studio.svg and assets/stats.svg")
+    (ASSETS / "languages.svg").write_text(languages, encoding="utf-8")
+    (ASSETS / "commits.svg").write_text(commits_svg, encoding="utf-8")
+    log("wrote assets/studio.svg, assets/stats.svg, assets/languages.svg, assets/commits.svg")
     return 0
 
 

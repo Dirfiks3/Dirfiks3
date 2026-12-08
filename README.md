@@ -18,6 +18,8 @@
 <div align="center">
   <a href="#about"><b>about</b></a> &nbsp;·&nbsp;
   <a href="#stats"><b>stats</b></a> &nbsp;·&nbsp;
+  <a href="#languages"><b>languages</b></a> &nbsp;·&nbsp;
+  <a href="#commits"><b>commits</b></a> &nbsp;·&nbsp;
   <a href="#stack"><b>stack</b></a> &nbsp;·&nbsp;
   <a href="#links"><b>links</b></a>
 </div>
@@ -40,6 +42,26 @@
 
 <div align="center">
   <img src="assets/stats.svg" width="100%" alt="Live GitHub stats for Dirfiks3: commits, stars, repositories, streaks and main projects" />
+</div>
+
+<br />
+
+<a id="languages"></a>
+
+## Languages
+
+<div align="center">
+  <img src="assets/languages.svg" width="100%" alt="Percentage of code by language across all Dirfiks3 public repositories" />
+</div>
+
+<br />
+
+<a id="commits"></a>
+
+## Commit branch
+
+<div align="center">
+  <img src="assets/commits.svg" width="100%" alt="Live commit branch with the latest Dirfiks3 commits" />
 </div>
 
 <br />
