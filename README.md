@@ -15,6 +15,7 @@
 </div>
 
 <div align="center">
+  <a href="#live"><b>live</b></a> &nbsp;·&nbsp;
   <a href="#projects"><b>projects</b></a> &nbsp;·&nbsp;
   <a href="#stack"><b>stack</b></a> &nbsp;·&nbsp;
   <a href="#principles"><b>principles</b></a> &nbsp;·&nbsp;
@@ -24,7 +25,31 @@
 
 <br />
 
+<a id="live"></a>
+
+## Live studio
+
+<div align="center">
+  <img src="assets/studio.svg" width="100%" alt="Slasher pixel-art night studio with live Zelenodolsk weather and the latest GitHub commits" />
+  <br />
+  <sub><code>weather: Open-Meteo</code> · <code>commits: GitHub API</code> · <code>refreshed every 6 hours</code></sub>
+</div>
+
+<br />
+
+<div align="center">
+  <img src="assets/stats.svg" width="100%" alt="Live GitHub stats for Dirfiks3: commits, stars, repositories, streaks and main projects" />
+</div>
+
+<br />
+
+<a id="about"></a>
+
 ## About
+
+> **ABOUT**
+>
+> Slasher | #FckCSRC — Devlog: t.me/slasher_dev. Systems & security developer (Rust, C, ASM, TypeScript). Linux & Windows low-level tooling.
 
 I'm 13, from Russia. I build software I actually use myself. Main language is Rust, UI is usually TypeScript. I make local apps: no accounts, no cloud, no telemetry. My projects have installers, releases, tests, and a clear list of limits.
 
@@ -104,14 +129,6 @@ Private habit tracker for Windows, Linux, and Android. Data stays in local SQLit
 **Frontend:** React, SolidJS, Vite, Tailwind v4, Zustand, three.js, Motion  
 **Native and data:** Tauri v2, SQLite, Android, Argon2id, AES-256-GCM, windows-sys, WebView2  
 **Tools:** Cargo, pnpm, Bun, Nix, Git, GitHub Actions, Clippy, cargo-audit
-
-<br />
-
-<div align="center">
-  <img src="assets/stats.svg" width="100%" alt="6 projects, 20 releases, 4 platforms, 0 telemetry" />
-  <br />
-  <sub>snapshot: December 2026</sub>
-</div>
 
 <br />
 
