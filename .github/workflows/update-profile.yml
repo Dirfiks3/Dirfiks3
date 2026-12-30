@@ -1,4 +1,4 @@
-name: Update live profile
+name: Update profile SVGs
 
 on:
   schedule:
@@ -26,24 +26,36 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Generate SVGs (weather + GitHub data)
+      - name: Generate SVGs from GitHub data
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 scripts/generate_profile.py
 
-      - name: Validate SVG
+      - name: Validate self-contained SVGs
         run: |
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           from pathlib import Path
+
+          forbidden_tags = {"script", "foreignObject", "image", "a", "use", "link"}
           for name in (
               "assets/studio.svg",
               "assets/stats.svg",
               "assets/languages.svg",
               "assets/commits.svg",
           ):
-              ET.parse(Path(name))
-              print(f"{name}: valid XML")
+              path = Path(name)
+              source = path.read_text(encoding="utf-8")
+              root = ET.fromstring(source)
+              clean = source.replace('xmlns="http://www.w3.org/2000/svg"', "")
+              assert "://" not in clean, f"external URL in {name}"
+              assert ("@" + "import") not in source.lower(), f"CSS import in {name}"
+              for element in root.iter():
+                  tag = element.tag.rsplit("}", 1)[-1]
+                  assert tag not in forbidden_tags, f"blocked tag {tag} in {name}"
+                  for key in element.attrib:
+                      assert key.rsplit("}", 1)[-1] != "href", f"reference in {name}"
+              print(f"{name}: valid self-contained SVG")
           PY
 
       - name: Commit only real changes
@@ -55,5 +67,5 @@ jobs:
             exit 0
           fi
           git add assets/studio.svg assets/stats.svg assets/languages.svg assets/commits.svg
-          git commit -m "chore: refresh live profile artwork"
+          git commit -m "chore: refresh profile SVGs"
           git push

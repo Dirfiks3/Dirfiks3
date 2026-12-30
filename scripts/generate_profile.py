@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
-"""Generate the live pixel-art profile SVGs for Dirfiks3.
+"""Generate the static profile SVGs for Dirfiks3 from GitHub data only.
 
-Data sources (all free, no third-party accounts):
-  * Open-Meteo  - current weather for Zelenodolsk (no API key)
-  * GitHub REST - user, repositories, languages and recent commits
-  * GitHub GQL  - contribution calendar (only when GITHUB_TOKEN is present)
-
-The script only uses the Python standard library. It writes:
+Outputs:
   assets/studio.svg
   assets/stats.svg
   assets/languages.svg
   assets/commits.svg
+
+Only the Python standard library is used. Rendered cards contain no remote
+images, web fonts, scripts, or third-party badge URLs.
 
 Usage:
   GITHUB_TOKEN=... python3 scripts/generate_profile.py
@@ -20,762 +18,243 @@ from __future__ import annotations
 
 import html
 import json
+import math
 import os
 import re
 import sys
-import textwrap
-import urllib.error
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
+API = "https://api.github.com"
 USER = "Dirfiks3"
-LAT, LON = 55.85, 48.52
-CITY = "ZELENODOLSK"
-MOSCOW = timezone(timedelta(hours=3))
+FEATURED_REPOS = ("VoidVault",)
 TOKEN = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or ""
-UA = "Dirfiks3-profile-generator/1.0"
-MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace"
+UA = "Dirfiks3-profile-generator/2.0"
 
-MAIN_REPOS = ["VoidVault", "VoidTweaker", "voidcode", "Dirfiks3"]
-STACK = ["Rust", "TypeScript", "C", "Assembly", "Python", "JavaScript", "Shell"]
+SANS = "system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif"
+MONO = "ui-monospace,'SFMono-Regular',Menlo,Consolas,'Liberation Mono','Courier New',monospace"
 
-LANG_STYLE: dict[str, tuple[str, str]] = {
-    "Rust": ("#d97757", "RUST"),
-    "TypeScript": ("#3178c6", "TS"),
-    "C": ("#7f8ea3", "C"),
-    "Assembly": ("#b58cff", "ASM"),
-    "Python": ("#f2c94c", "PY"),
-    "JavaScript": ("#e8d44d", "JS"),
-    "Shell": ("#65d6a0", "SH"),
-    "HTML": ("#e06c4f", "HTML"),
-    "CSS": ("#5b8dd9", "CSS"),
-    "Kotlin": ("#b072e8", "KT"),
-    "Lua": ("#6c8cff", "LUA"),
-    "Luau": ("#00a2ff", "LUAU"),
-    "MDX": ("#fcb32c", "MDX"),
-    "Nix": ("#7e7eff", "NIX"),
-    "PowerShell": ("#4f8cc9", "PS"),
-    "Dockerfile": ("#4f7fa8", "DOCKER"),
-    "C++": ("#f34b7d", "C++"),
+STACK_TEXT = "Rust · C · Assembly · TypeScript · Slint · Tauri v2 · local-first"
+ENV_TEXT = "Fedora Workstation 45 + crDroid (Nothing Phone 3a)"
+
+DARK = {
+    "bg": "#000000",
+    "surface": "#111111",
+    "raised": "#1a1a1a",
+    "border": "#222222",
+    "line": "#333333",
+    "display": "#ffffff",
+    "primary": "#e8e8e8",
+    "secondary": "#999999",
+    "dim": "#666666",
+    "accent": "#d71921",
+    "ok": "#4a9e5c",
 }
 
-LANG_COLOR = {name: style[0] for name, style in LANG_STYLE.items()}
+LIGHT = {
+    "bg": "#f5f5f5",
+    "surface": "#ffffff",
+    "raised": "#f0f0f0",
+    "border": "#e8e8e8",
+    "line": "#cccccc",
+    "display": "#000000",
+    "primary": "#1a1a1a",
+    "secondary": "#666666",
+    "dim": "#999999",
+    "accent": "#d71921",
+    "ok": "#2f7d43",
+}
 
-
-def lang_color(name: str) -> str:
-    return LANG_COLOR.get(name, "#7f8ea3")
-
-WMO = {
-    0: ("CLEAR", "clear"),
-    1: ("MAINLY CLEAR", "partly"),
-    2: ("PARTLY CLOUDY", "partly"),
-    3: ("OVERCAST", "cloudy"),
-    45: ("FOG", "fog"),
-    48: ("RIME FOG", "fog"),
-    51: ("LIGHT DRIZZLE", "rain"),
-    53: ("DRIZZLE", "rain"),
-    55: ("HEAVY DRIZZLE", "rain"),
-    56: ("FREEZING DRIZZLE", "rain"),
-    57: ("FREEZING DRIZZLE", "rain"),
-    61: ("LIGHT RAIN", "rain"),
-    63: ("RAIN", "rain"),
-    65: ("HEAVY RAIN", "rain"),
-    66: ("FREEZING RAIN", "rain"),
-    67: ("FREEZING RAIN", "rain"),
-    71: ("LIGHT SNOW", "snow"),
-    73: ("SNOW", "snow"),
-    75: ("HEAVY SNOW", "snow"),
-    77: ("SNOW GRAINS", "snow"),
-    80: ("LIGHT SHOWERS", "rain"),
-    81: ("SHOWERS", "rain"),
-    82: ("HEAVY SHOWERS", "rain"),
-    85: ("SNOW SHOWERS", "snow"),
-    86: ("HEAVY SNOW SHOWERS", "snow"),
-    95: ("THUNDERSTORM", "storm"),
-    96: ("THUNDER + HAIL", "storm"),
-    99: ("THUNDER + HAIL", "storm"),
+# 5x7 glyphs for the font-independent dot-matrix headline.
+DOT_GLYPHS = {
+    "A": ("01110", "10001", "10001", "11111", "10001", "10001", "10001"),
+    "B": ("11110", "10001", "10001", "11110", "10001", "10001", "11110"),
+    "C": ("01111", "10000", "10000", "10000", "10000", "10000", "01111"),
+    "D": ("11110", "10001", "10001", "10001", "10001", "10001", "11110"),
+    "E": ("11111", "10000", "10000", "11110", "10000", "10000", "11111"),
+    "F": ("11111", "10000", "10000", "11110", "10000", "10000", "10000"),
+    "G": ("01111", "10000", "10000", "10111", "10001", "10001", "01111"),
+    "H": ("10001", "10001", "10001", "11111", "10001", "10001", "10001"),
+    "I": ("11111", "00100", "00100", "00100", "00100", "00100", "11111"),
+    "J": ("00111", "00010", "00010", "00010", "10010", "10010", "01100"),
+    "K": ("10001", "10010", "10100", "11000", "10100", "10010", "10001"),
+    "L": ("10000", "10000", "10000", "10000", "10000", "10000", "11111"),
+    "M": ("10001", "11011", "10101", "10101", "10001", "10001", "10001"),
+    "N": ("10001", "11001", "10101", "10011", "10001", "10001", "10001"),
+    "O": ("01110", "10001", "10001", "10001", "10001", "10001", "01110"),
+    "P": ("11110", "10001", "10001", "11110", "10000", "10000", "10000"),
+    "Q": ("01110", "10001", "10001", "10001", "10101", "10010", "01101"),
+    "R": ("11110", "10001", "10001", "11110", "10100", "10010", "10001"),
+    "S": ("01110", "10001", "10000", "01110", "00001", "10001", "01110"),
+    "T": ("11111", "00100", "00100", "00100", "00100", "00100", "00100"),
+    "U": ("10001", "10001", "10001", "10001", "10001", "10001", "01110"),
+    "V": ("10001", "10001", "10001", "10001", "10001", "01010", "00100"),
+    "W": ("10001", "10001", "10001", "10101", "10101", "10101", "01010"),
+    "X": ("10001", "10001", "01010", "00100", "01010", "10001", "10001"),
+    "Y": ("10001", "10001", "01010", "00100", "00100", "00100", "00100"),
+    "Z": ("11111", "00001", "00010", "00100", "01000", "10000", "11111"),
 }
 
 
-def log(msg: str) -> None:
-    print(f"[profile] {msg}", file=sys.stderr)
+# ---------------------------------------------------------------------------
+# GitHub data (stdlib only)
+# ---------------------------------------------------------------------------
+
+def log(message: str) -> None:
+    print(f"[profile] {message}", file=sys.stderr)
 
 
-def x(value: Any) -> str:
-    """XML-escape any value."""
-    return html.escape(str(value), quote=True)
-
-
-def trunc(value: Any, limit: int) -> str:
-    text = re.sub(r"\s+", " ", str(value or "")).strip()
-    if len(text) <= limit:
-        return text
-    return text[: max(1, limit - 1)].rstrip() + "…"
-
-
-def http_json(url: str, *, token: str | None = None, accept: str | None = None,
-              payload: dict[str, Any] | None = None, timeout: int = 25) -> tuple[Any, dict[str, str]]:
-    headers = {"User-Agent": UA, "Accept": accept or "application/json"}
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
+def http_json(url: str, *, token: str | None = None,
+              payload: dict[str, Any] | None = None,
+              timeout: int = 25) -> tuple[Any, dict[str, str]]:
+    if not url.startswith(API + "/"):
+        raise ValueError("Refusing non-GitHub API URL")
+    headers = {
+        "User-Agent": UA,
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    auth = TOKEN if token is None else token
+    if auth:
+        headers["Authorization"] = f"Bearer {auth}"
     data = None
     if payload is not None:
         data = json.dumps(payload).encode("utf-8")
         headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(url, data=data, headers=headers)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        body = json.loads(resp.read().decode("utf-8"))
-        return body, {k.lower(): v for k, v in resp.headers.items()}
+    request = urllib.request.Request(url, data=data, headers=headers)
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        body = json.loads(response.read().decode("utf-8"))
+        return body, {k.lower(): v for k, v in response.headers.items()}
 
 
-def weather() -> dict[str, Any]:
-    fallback = {
-        "time": datetime.now(MOSCOW).strftime("%Y-%m-%dT%H:%M"),
-        "temperature_2m": 0.0,
-        "is_day": 0,
-        "weather_code": 3,
-        "cloud_cover": 100,
-        "precipitation": 0.0,
-        "wind_speed_10m": 0.0,
-        "relative_humidity_2m": 0,
-    }
-    url = (
-        "https://api.open-meteo.com/v1/forecast"
-        f"?latitude={LAT}&longitude={LON}"
-        "&current=temperature_2m,is_day,weather_code,cloud_cover,precipitation,"
-        "wind_speed_10m,relative_humidity_2m&timezone=Europe%2FMoscow"
-    )
-    try:
-        body, _ = http_json(url)
-        current = body.get("current") or {}
-        merged = dict(fallback)
-        merged.update({k: v for k, v in current.items() if v is not None})
-        return merged
-    except Exception as exc:  # noqa: BLE001 - network fallback is intentional
-        log(f"weather fallback: {exc}")
-        return fallback
-
-
-def gh(path: str, *, token: str | None = None, accept: str | None = None,
-       payload: dict[str, Any] | None = None) -> tuple[Any, dict[str, str]]:
-    return http_json(f"https://api.github.com{path}", token=token or TOKEN,
-                     accept=accept, payload=payload)
+def gh(path: str, **kwargs: Any) -> tuple[Any, dict[str, str]]:
+    return http_json(f"{API}{path}", **kwargs)
 
 
 def user_info() -> dict[str, Any]:
     try:
         body, _ = gh(f"/users/{USER}")
-        return body
-    except Exception as exc:  # noqa: BLE001
+        return body if isinstance(body, dict) else {}
+    except Exception as exc:  # noqa: BLE001 - static fallback is intentional
         log(f"user fallback: {exc}")
         return {"public_repos": 0, "followers": 0}
 
 
 def repositories() -> list[dict[str, Any]]:
     repos: list[dict[str, Any]] = []
-    page = 1
     try:
-        while page <= 3:
+        for page in range(1, 4):
             body, _ = gh(f"/users/{USER}/repos?per_page=100&page={page}&type=owner&sort=updated")
             if not isinstance(body, list):
                 break
-            repos.extend(body)
+            repos.extend(item for item in body if isinstance(item, dict))
             if len(body) < 100:
                 break
-            page += 1
     except Exception as exc:  # noqa: BLE001
         log(f"repositories fallback: {exc}")
-    return repos
+    return [
+        repo for repo in repos
+        if not repo.get("fork") and not repo.get("archived") and not repo.get("private")
+    ]
 
 
-def language_stats(repos: list[dict[str, Any]]) -> tuple[list[str], list[dict[str, Any]]]:
-    """Aggregate bytes per language across every owned repository."""
+def language_stats(repos: list[dict[str, Any]]) -> list[dict[str, Any]]:
     totals: dict[str, int] = {}
-    for repo in repos[:30]:
-        url = repo.get("languages_url")
-        if url:
+    for repo in repos[:12]:
+        url = repo.get("languages_url") or ""
+        if url.startswith(API + "/"):
             try:
-                body, _ = http_json(url, token=TOKEN)
+                body, _ = http_json(url)
                 if isinstance(body, dict):
                     for name, size in body.items():
-                        totals[name] = totals.get(name, 0) + int(size or 0)
-            except Exception:  # noqa: BLE001 - optional decoration
-                pass
+                        totals[name] = totals.get(name, 0) + max(0, int(size or 0))
+                    continue
+            except Exception as exc:  # noqa: BLE001 - fall back to primary language
+                log(f"languages fallback for {repo.get('name')}: {exc}")
         lang = repo.get("language")
-        if lang and lang not in totals:
-            totals[lang] = 1
+        if lang:
+            totals[lang] = totals.get(lang, 0) + 1
+
     total = sum(totals.values())
     rows = [
-        {"name": name, "bytes": size,
-         "percent": (size / total * 100) if total else 0.0,
-         "color": lang_color(name)}
-        for name, size in totals.items()
+        {"name": name, "bytes": size, "percent": size / total * 100 if total else 0.0}
+        for name, size in totals.items() if size > 0
     ]
     rows.sort(key=lambda row: row["bytes"], reverse=True)
-
-    found = set(totals)
-    # The five spine languages are always present; the sixth slot follows real data.
-    curated = ["Rust", "TypeScript", "C", "Assembly", "Python"]
-    ordered = [lang for lang in curated if lang in found]
-    for lang in curated:
-        if lang not in ordered:
-            ordered.append(lang)
-    for lang in STACK:
-        if lang not in ordered and len(ordered) < 6:
-            ordered.append(lang)
-    return ordered[:6], rows
+    return rows
 
 
-def recent_commits(repos: list[dict[str, Any]]) -> list[dict[str, str]]:
-    rows: list[dict[str, Any]] = []
-    for repo in repos[:10]:
+def recent_commits(repos: list[dict[str, Any]]) -> tuple[list[dict[str, str]], int]:
+    """Return (latest commits newest-first, exact indexed commit count)."""
+    rows: list[dict[str, str]] = []
+    total_count = 0
+    # Keep newest-first push order after promoting featured repositories.
+    ordered = sorted(
+        repos,
+        key=lambda r: str(r.get("pushed_at") or ""),
+        reverse=True,
+    )
+    featured_first = [r for r in ordered if r.get("name") in FEATURED_REPOS]
+    rest = [r for r in ordered if r.get("name") not in FEATURED_REPOS]
+    for repo in (featured_first + rest)[:12]:
         full = repo.get("full_name")
         if not full:
             continue
         try:
-            body, _ = gh(f"/repos/{full}/commits?author={USER}&per_page=100")
+            body, headers = gh(f"/repos/{full}/commits?author={USER}&per_page=100")
             if not isinstance(body, list):
                 continue
+            match = re.search(r'[?&]page=(\d+)>; rel="last"', headers.get("link", ""))
+            total_count += int(match.group(1)) if match else len(body)
             for item in body:
                 commit = item.get("commit") or {}
                 author = commit.get("author") or {}
                 date = author.get("date") or (commit.get("committer") or {}).get("date") or ""
                 message = (commit.get("message") or "").splitlines()[0]
                 rows.append({
-                    "repo": repo.get("name") or full,
-                    "sha": item.get("sha") or "",
+                    "repo": str(repo.get("name") or full),
+                    "sha": str(item.get("sha") or ""),
                     "msg": message,
-                    "date": date,
+                    "date": str(date),
                 })
-        except Exception:  # noqa: BLE001 - one broken repo should not break the log
-            continue
-    rows.sort(key=lambda r: r.get("date") or "", reverse=True)
-    return rows
-
-
-def total_commits(repos: list[dict[str, Any]]) -> int:
-    total = 0
-    for repo in repos:
-        full = repo.get("full_name")
-        if not full or repo.get("fork"):
-            continue
-        try:
-            body, headers = gh(f"/repos/{full}/commits?author={USER}&per_page=1")
-            link = headers.get("link", "")
-            match = re.search(r'[?&]page=(\d+)>; rel="last"', link)
-            if match:
-                total += int(match.group(1))
-            elif isinstance(body, list):
-                total += len(body)
-        except urllib.error.HTTPError as exc:
-            if exc.code not in (404, 409, 422):
-                log(f"commit count {full}: HTTP {exc.code}")
-        except Exception as exc:  # noqa: BLE001
-            log(f"commit count {full}: {exc}")
-    return total
-
-
-def streak_from_days(days: list[dict[str, Any]]) -> tuple[int, int]:
-    counts = {str(d["date"]): int(d["count"]) for d in days if d.get("date")}
-    today = datetime.now(MOSCOW).date()
-    cursor = today
-    if counts.get(cursor.isoformat(), 0) == 0:
-        cursor -= timedelta(days=1)
-    current = 0
-    while counts.get(cursor.isoformat(), 0) > 0:
-        current += 1
-        cursor -= timedelta(days=1)
-    best = run = 0
-    for day in sorted(days, key=lambda d: str(d.get("date"))):
-        if int(day.get("count") or 0) > 0:
-            run += 1
-            best = max(best, run)
-        else:
-            run = 0
-    return current, best
-
-
-def commit_date_fallback(rows: list[dict[str, str]]) -> dict[str, Any]:
-    counter: dict[str, int] = {}
-    for row in rows:
-        day = str(row.get("date") or "")[:10]
-        if day:
-            counter[day] = counter.get(day, 0) + 1
-    days = [{"date": day, "count": count} for day, count in sorted(counter.items())]
-    current, best = streak_from_days(days)
-    return {"total": len(rows), "current": current, "best": best, "days": days}
-
-
-def contributions() -> dict[str, Any]:
-    result = {"total": 0, "current": 0, "best": 0, "days": []}
-    if not TOKEN:
-        return result
-    query = """
-    query($login:String!){
-      user(login:$login){
-        contributionsCollection{
-          totalCommitContributions
-          contributionCalendar{
-            totalContributions
-            weeks{ contributionDays{ date contributionCount } }
-          }
-        }
-      }
-    }
-    """
-    try:
-        body, _ = gh("/graphql", payload={"query": query, "variables": {"login": USER}})
-        collection = (((body.get("data") or {}).get("user") or {})
-                      .get("contributionsCollection") or {})
-        calendar = collection.get("contributionCalendar") or {}
-        days = [
-            {"date": day.get("date"), "count": int(day.get("contributionCount") or 0)}
-            for week in (calendar.get("weeks") or [])
-            for day in (week.get("contributionDays") or [])
-            if day.get("date")
-        ]
-        days.sort(key=lambda d: d["date"])
-        result["days"] = days
-        result["total"] = int(calendar.get("totalContributions")
-                              or collection.get("totalCommitContributions") or 0)
-        result["current"], result["best"] = streak_from_days(days)
-    except Exception as exc:  # noqa: BLE001
-        log(f"contributions fallback: {exc}")
-    return result
+        except Exception as exc:  # noqa: BLE001 - one repo must not break the log
+            log(f"commits fallback for {repo.get('name')}: {exc}")
+    rows.sort(key=lambda row: row["date"], reverse=True)
+    return rows, total_count
 
 
 def repo_card_data(repos: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    by_name = {str(r.get("name", "")).lower(): r for r in repos}
+    by_name = {str(repo.get("name", "")).lower(): repo for repo in repos}
     cards: list[dict[str, Any]] = []
-    for name in MAIN_REPOS:
+    for name in FEATURED_REPOS:
         repo = by_name.get(name.lower())
-        if not repo:
+        if repo is None:
             try:
                 repo, _ = gh(f"/repos/{USER}/{name}")
             except Exception:  # noqa: BLE001
                 repo = {}
+        fallback_desc = (
+            "Local password and 2FA manager. Rust + Slint."
+            if name == "VoidVault" else "Local-first repository."
+        )
         cards.append({
             "name": name,
-            "description": repo.get("description") or "No description yet.",
+            "description": repo.get("description") or fallback_desc,
             "language": repo.get("language") or "—",
             "stars": int(repo.get("stargazers_count") or 0),
-            "url": repo.get("html_url") or f"https://github.com/{USER}/{name}",
         })
     return cards
-
-
-# ---------------------------------------------------------------------------
-# SVG helpers
-# ---------------------------------------------------------------------------
-
-def esc(value: Any) -> str:
-    return html.escape(str(value), quote=True)
-
-
-def txt(x_pos: float, y_pos: float, value: Any, size: float = 10,
-        fill: str = "#c9d1e8", anchor: str = "start", weight: int = 400,
-        extra: str = "") -> str:
-    return (
-        f'<text x="{x_pos:g}" y="{y_pos:g}" font-family="{MONO}" '
-        f'font-size="{size:g}" fill="{fill}" text-anchor="{anchor}" '
-        f'font-weight="{weight}" {extra}>{esc(value)}</text>'
-    )
-
-
-def rect(x_pos: float, y_pos: float, w: float, h: float, fill: str,
-         extra: str = "") -> str:
-    return f'<rect x="{x_pos:g}" y="{y_pos:g}" width="{w:g}" height="{h:g}" fill="{fill}" {extra}/>'
-
-
-def stars(count: int) -> str:
-    return "★" * min(count, 5) if count else "☆"
-
-
-def render_studio(w: dict[str, Any], commits: list[dict[str, str]],
-                  langs: list[str], user: dict[str, Any]) -> str:
-    code = int(w.get("weather_code") or 3)
-    label, kind = WMO.get(code, ("UNKNOWN", "cloudy"))
-    is_day = int(w.get("is_day") or 0) == 1
-    temp = float(w.get("temperature_2m") or 0)
-    temp_txt = f"{temp:+.0f}" if abs(temp) >= 0.5 else "0"
-    cloud = int(round(float(w.get("cloud_cover") or 0)))
-    precip = float(w.get("precipitation") or 0)
-    wind = float(w.get("wind_speed_10m") or 0)
-    humidity = int(round(float(w.get("relative_humidity_2m") or 0)))
-    clock = str(w.get("time") or "")[11:16] or datetime.now(MOSCOW).strftime("%H:%M")
-
-    sky_top = "#111b3d" if not is_day else "#1d4f73"
-    sky_bottom = "#1c2952" if not is_day else "#67a4bd"
-    p: list[str] = []
-    p.append(
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="900" height="360" '
-        f'viewBox="0 0 900 360" role="img" aria-labelledby="studioTitle studioDesc" '
-        f'shape-rendering="crispEdges">'
-    )
-    p.append(
-        '<title id="studioTitle">Slasher night studio - live weather and commit log</title>'
-        '<desc id="studioDesc">Pixel-art developer room for Dirfiks3. The window shows live '
-        'weather for Zelenodolsk from Open-Meteo. The monitor shows the latest GitHub commits. '
-        'The shelf shows Rust, TypeScript, C, Assembly and Python.</desc>'
-    )
-    p.append("<defs>")
-    p.append(
-        '<linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">'
-        '<stop offset="0" stop-color="#080a12"/><stop offset="1" stop-color="#0d1120"/>'
-        '</linearGradient>'
-        '<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">'
-        f'<stop offset="0" stop-color="{sky_top}"/><stop offset="1" stop-color="{sky_bottom}"/>'
-        '</linearGradient>'
-        '<linearGradient id="screen" x1="0" y1="0" x2="0" y2="1">'
-        '<stop offset="0" stop-color="#07101c"/><stop offset="1" stop-color="#03060b"/>'
-        '</linearGradient>'
-        '<linearGradient id="desk" x1="0" y1="0" x2="0" y2="1">'
-        '<stop offset="0" stop-color="#333a55"/><stop offset="1" stop-color="#1d2234"/>'
-        '</linearGradient>'
-        '<linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">'
-        '<stop offset="0" stop-color="#101322"/><stop offset="1" stop-color="#070911"/>'
-        '</linearGradient>'
-        '<pattern id="wallGrid" width="24" height="24" patternUnits="userSpaceOnUse">'
-        '<path d="M24 0H0V24" fill="none" stroke="#1a2036" stroke-width="1" opacity="0.35"/>'
-        '</pattern>'
-        '<pattern id="scan" width="4" height="4" patternUnits="userSpaceOnUse">'
-        '<rect width="4" height="1" fill="#9fd8ff" opacity="0.035"/>'
-        '</pattern>'
-        '<filter id="neon" x="-40%" y="-40%" width="180%" height="180%">'
-        '<feGaussianBlur stdDeviation="3.5" result="b"/>'
-        '<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>'
-        '</filter>'
-        '<filter id="soft" x="-30%" y="-30%" width="160%" height="160%">'
-        '<feGaussianBlur stdDeviation="7"/>'
-        '</filter>'
-        '<clipPath id="windowClip"><rect x="34" y="42" width="214" height="122"/>'
-        '</clipPath><clipPath id="screenClip"><rect x="300" y="144" width="312" height="110"/>'
-        '</clipPath>'
-    )
-    p.append("</defs>")
-
-    # Room shell
-    p.append(rect(0, 0, 900, 360, "url(#wall)"))
-    p.append(rect(0, 0, 900, 360, "url(#wallGrid)"))
-    p.append(rect(0, 300, 900, 60, "url(#floor)"))
-    for i in range(0, 900, 45):
-        p.append(rect(i, 316, 22, 2, "#171c2d", 'opacity="0.55"'))
-        p.append(rect(i + 18, 336, 28, 2, "#151a2a", 'opacity="0.5"'))
-    p.append(rect(0, 298, 900, 3, "#232942"))
-
-    # Echo / ambient light
-    p.append('<ellipse cx="450" cy="235" rx="270" ry="95" fill="#3d55a8" opacity="0.11" filter="url(#soft)"/>')
-    p.append('<ellipse cx="742" cy="76" rx="155" ry="48" fill="#ff4fc8" opacity="0.13" filter="url(#soft)"/>')
-
-    # Window frame
-    p.append(rect(24, 32, 234, 146, "#232a40"))
-    p.append(rect(28, 36, 226, 138, "#0b0f1a"))
-    p.append(rect(34, 42, 214, 122, "url(#sky)"))
-    p.append('<g clip-path="url(#windowClip)">')
-    if not is_day:
-        star_map = [(48, 54), (66, 73), (90, 52), (112, 61), (138, 49), (158, 70),
-                    (182, 55), (205, 65), (222, 51), (75, 91), (146, 84), (214, 93),
-                    (54, 112), (120, 105), (190, 118)]
-        for sx, sy in star_map:
-            p.append(rect(sx, sy, 2, 2, "#cfe4ff", 'opacity="0.8"'))
-        # blocky moon
-        p.append(rect(190, 58, 26, 26, "#dfe8ff", 'opacity="0.9"'))
-        p.append(rect(196, 52, 18, 38, "#dfe8ff", 'opacity="0.9"'))
-        p.append(rect(184, 64, 38, 18, "#dfe8ff", 'opacity="0.9"'))
-        p.append(rect(190, 78, 8, 6, "#c1cce8"))
-        p.append(rect(204, 60, 6, 5, "#c1cce8"))
-    else:
-        p.append(rect(188, 56, 28, 28, "#ffd36e", 'opacity="0.95"'))
-        p.append(rect(194, 50, 18, 40, "#ffd36e", 'opacity="0.95"'))
-        p.append(rect(182, 62, 40, 18, "#ffd36e", 'opacity="0.95"'))
-        p.append(rect(182, 70, 54, 2, "#ffe3a0", 'opacity="0.35"'))
-
-    # clouds / precipitation
-    cloudy = cloud > 35 or kind in {"cloudy", "rain", "snow", "storm", "fog"}
-    if cloudy:
-        p.append(rect(45, 86, 54, 9, "#8fa3c7", 'opacity="0.8"'))
-        p.append(rect(58, 79, 38, 9, "#8fa3c7", 'opacity="0.8"'))
-        p.append(rect(70, 72, 18, 9, "#8fa3c7", 'opacity="0.8"'))
-        p.append(rect(126, 93, 65, 8, "#7f94b8", 'opacity="0.65"'))
-        p.append(rect(141, 87, 36, 7, "#7f94b8", 'opacity="0.65"'))
-    if kind == "rain" or precip > 0:
-        for rx in (60, 78, 96, 136, 156, 176):
-            p.append(rect(rx, 106, 2, 12, "#7ec8ff", 'opacity="0.7"'))
-    if kind == "snow" or (temp < 0.5 and precip > 0):
-        for sx, sy in [(52, 112), (72, 128), (92, 118), (116, 132), (142, 115),
-                       (162, 129), (184, 118), (204, 134)]:
-            p.append(rect(sx, sy, 3, 3, "#eef7ff", 'opacity="0.85"'))
-    if kind == "storm":
-        p.append('<path d="M132 108l-13 20h9l-7 17 20-24h-9l8-13z" fill="#ffd36e"/>')
-    if kind == "fog":
-        for fy, fx in [(100, 42), (112, 64), (124, 50)]:
-            p.append(rect(fx, fy, 120, 3, "#c4d2e8", 'opacity="0.45"'))
-
-    # city silhouette
-    p.append(rect(34, 140, 214, 24, "#0a0d18", 'opacity="0.82"'))
-    skyline = [(38, 128, 18, 16), (60, 118, 13, 26), (77, 134, 22, 10),
-               (104, 124, 16, 20), (124, 116, 11, 28), (139, 132, 26, 12),
-               (170, 121, 14, 23), (189, 130, 18, 14), (211, 113, 12, 31),
-               (227, 136, 17, 8)]
-    for bx, by, bw, bh in skyline:
-        p.append(rect(bx, by, bw, bh, "#090c16"))
-        if bw >= 14:
-            p.append(rect(bx + 4, by + 6, 3, 3, "#f5c86b", 'opacity="0.55"'))
-            p.append(rect(bx + 10, by + 13, 3, 3, "#72d4ff", 'opacity="0.45"'))
-    p.append("</g>")
-    p.append(rect(139, 42, 4, 122, "#1b2238"))
-    p.append(rect(34, 99, 214, 4, "#1b2238"))
-    p.append(rect(34, 42, 214, 2, "#3a4463"))
-
-    # weather panel
-    p.append(rect(24, 190, 234, 70, "#0a0e19", 'stroke="#232b45"'))
-    p.append(rect(24, 190, 4, 70, "#65d6a0"))
-    p.append(txt(38, 205, f"{CITY} / LIVE", 8.5, "#7d8aa8", weight=700, extra='letter-spacing="1.4"'))
-    p.append(txt(38, 236, f"{temp_txt}°C", 25, "#eef5ff", weight=700))
-    p.append(txt(118, 218, label, 9, "#9fb5d8", weight=700))
-    p.append(txt(118, 232, f"CLOUD {cloud}%  ·  {clock} MSK", 7.6, "#6e7f9d"))
-    p.append(txt(118, 244, f"PRECIP {precip:.1f}mm  ·  WIND {wind:.0f}km/h", 7.2, "#6e7f9d"))
-    p.append(txt(38, 252, f"HUMIDITY {humidity}%  ·  OPEN-METEO", 6.8, "#4e5d78", extra='letter-spacing="0.4"'))
-
-    # Neon sign
-    p.append('<g opacity="0.95">')
-    p.append('<animate attributeName="opacity" values="0.78;1;0.86;1" dur="5s" repeatCount="indefinite"/>')
-    p.append(rect(616, 30, 256, 78, "#0b0b16", 'stroke="#402646"'))
-    p.append(rect(621, 35, 246, 68, "none", 'stroke="#ff4fc8" opacity="0.45"'))
-    p.append(rect(647, 42, 194, 2, "#ff4fc8", 'opacity="0.55"'))
-    p.append(txt(744, 74, "SLASHER", 33, "#ff79d8", anchor="middle", weight=700,
-                 extra='letter-spacing="4" filter="url(#neon)"'))
-    p.append(rect(679, 84, 130, 17, "#14111e", 'stroke="#65d6a0"'))
-    p.append(txt(744, 96, "#FCKCS", 10, "#8ff0c3", anchor="middle", weight=700,
-                 extra='letter-spacing="3"'))
-    p.append("</g>")
-    p.append(rect(610, 116, 9, 9, "#2a1731"))
-    p.append(rect(870, 110, 6, 12, "#2a1731"))
-
-    # Shelf and books
-    p.append(rect(620, 146, 250, 8, "#2a3047"))
-    p.append(rect(620, 154, 250, 3, "#111521"))
-    p.append(rect(628, 157, 234, 4, "#0b0e18", 'opacity="0.8"'))
-    p.append(rect(626, 210, 238, 8, "#2a3047"))
-    p.append(rect(626, 218, 238, 3, "#111521"))
-    shelf_colors = [LANG_STYLE.get(lang, ("#7f8ea3", lang[:5].upper())) for lang in langs]
-    bx = 640
-    heights = [49, 43, 54, 40, 47, 45]
-    for idx, (color, short) in enumerate(shelf_colors):
-        bh = heights[idx % len(heights)]
-        by = 210 - bh
-        bw = 20
-        p.append(rect(bx, by, bw, bh, color))
-        p.append(rect(bx, by, 3, bh, "#ffffff", 'opacity="0.18"'))
-        p.append(rect(bx, by + bh - 5, bw, 5, "#000000", 'opacity="0.22"'))
-        p.append(txt(bx + bw / 2 + 2, by + bh - 9, short, 7.4, "#111521", anchor="middle",
-                     weight=700, extra=f'transform="rotate(-90 {bx + bw / 2 + 2:g} {by + bh - 9:g})"'))
-        bx += 30
-    # little plant on shelf
-    p.append(rect(824, 184, 18, 20, "#273149"))
-    p.append(rect(821, 177, 24, 8, "#273149"))
-    p.append('<path d="M833 177c-8-10-2-18 4-22 3 9 2 17-4 22zm0 0c10-8 7-18 1-24-5 8-5 17-1 24z" fill="#4c8f73"/>')
-
-    # Desk
-    p.append(rect(244, 268, 440, 12, "url(#desk)"))
-    p.append(rect(244, 268, 440, 2, "#4a5374"))
-    p.append(rect(252, 278, 10, 58, "#22283d"))
-    p.append(rect(666, 278, 10, 58, "#22283d"))
-    p.append(rect(246, 334, 22, 5, "#181c2c"))
-    p.append(rect(660, 334, 22, 5, "#181c2c"))
-    p.append(rect(300, 280, 110, 3, "#111522", 'opacity="0.7"'))
-    # mug
-    p.append(rect(612, 246, 18, 22, "#2c3350"))
-    p.append(rect(615, 248, 12, 3, "#5b678c"))
-    p.append('<path d="M630 251h6v9h-6" fill="none" stroke="#5b678c" stroke-width="2"/>')
-    p.append(rect(617, 241, 2, 5, "#7d8aa8", 'opacity="0.45"'))
-    p.append(rect(622, 238, 2, 8, "#7d8aa8", 'opacity="0.35"'))
-
-    # Monitor: bezel, screen and stand share exact edges so nothing floats.
-    p.append(rect(286, 112, 340, 156, "#151a29", 'stroke="#343d5c"'))
-    p.append(rect(294, 120, 324, 140, "#0a0e19", 'stroke="#232a40"'))
-    p.append(rect(300, 126, 312, 128, "url(#screen)"))
-    p.append(rect(300, 126, 312, 18, "#0c1424"))
-    p.append(rect(300, 144, 312, 1, "#26324e"))
-    p.append(rect(306, 132, 5, 5, "#ff6b81"))
-    p.append(rect(315, 132, 5, 5, "#ffd36e"))
-    p.append(rect(324, 132, 5, 5, "#65d6a0"))
-    p.append(txt(337, 138, f"commits.log — @{USER}", 7.2, "#7888a8"))
-    p.append(rect(506, 132, 96, 6, "#151e31"))
-    p.append(rect(508, 133, 24, 4, "#3b4d73"))
-    p.append('<g clip-path="url(#screenClip)">')
-    p.append(rect(300, 145, 312, 109, "url(#scan)"))
-    if commits:
-        for i, commit in enumerate(commits[:8]):
-            ly = 161 + i * 11
-            sha = (commit.get("sha") or "")[:5]
-            msg = trunc(commit.get("msg") or "no message", 52)
-            color = "#9fd8ff" if i != 7 else "#8ff0c3"
-            p.append(txt(307, ly, f"{sha:>5}", 7.3, "#52627f"))
-            p.append(txt(345, ly, msg, 7.5, color))
-    else:
-        p.append(txt(307, 168, "offline: no commits fetched", 8, "#ff8aa5"))
-        p.append(txt(307, 182, "run the workflow with GITHUB_TOKEN", 7.4, "#6e7f9d"))
-    p.append(txt(307, 248, "› _", 8, "#8ff0c3"))
-    p.append("</g>")
-    p.append(rect(440, 268, 44, 8, "#252b42"))
-    p.append(rect(420, 276, 84, 6, "#20263b"))
-    p.append(rect(294, 120, 3, 140, "#ffffff", 'opacity="0.04"'))
-
-    # Gaming chair + sleeping cat
-    p.append(rect(748, 208, 94, 94, "#1c1c2f", 'stroke="#353552"'))
-    p.append(rect(756, 216, 78, 64, "#24243d"))
-    p.append(rect(794, 220, 2, 56, "#353552"))
-    p.append(rect(762, 226, 20, 4, "#8c7cff", 'opacity="0.65"'))
-    p.append(rect(762, 236, 14, 3, "#ff4fc8", 'opacity="0.45"'))
-    p.append(rect(732, 298, 126, 17, "#26263e", 'stroke="#3c3c5c"'))
-    p.append(rect(742, 315, 10, 28, "#1d1d30"))
-    p.append(rect(836, 315, 10, 28, "#1d1d30"))
-    p.append(rect(732, 341, 126, 5, "#151522"))
-    # cat curled on the seat
-    p.append(rect(770, 279, 56, 15, "#d98b4a"))
-    p.append(rect(776, 273, 34, 8, "#d98b4a"))
-    p.append(rect(778, 267, 9, 8, "#d98b4a"))
-    p.append(rect(798, 269, 7, 7, "#d98b4a"))
-    p.append(rect(779, 267, 4, 4, "#f0ad6d"))
-    p.append(rect(800, 270, 3, 3, "#f0ad6d"))
-    p.append(rect(788, 281, 7, 2, "#2a1c16"))
-    p.append(rect(771, 288, 10, 4, "#c2783f"))
-    p.append('<path d="M824 285c12 0 14 8 8 10-7 2-8-4-14-2" fill="none" stroke="#c2783f" stroke-width="4" stroke-linecap="square"/>')
-    p.append(txt(827, 268, "z", 8, "#8c7cff", weight=700))
-    p.append(txt(836, 260, "z", 7, "#8c7cff", weight=700))
-    p.append(txt(843, 253, "Z", 6, "#8c7cff", weight=700))
-
-    # Small pixel cat/plant details on floor
-    p.append(rect(540, 332, 30, 3, "#1a1f31"))
-    p.append(rect(720, 330, 12, 3, "#1a1f31"))
-    p.append(txt(24, 350, "ROOM.01 / local-first / no telemetry", 7.5, "#3f4b66",
-                 extra='letter-spacing="1.2"'))
-    p.append(txt(876, 350, f"sync {datetime.now(MOSCOW).strftime('%Y-%m-%d %H:%M')} MSK",
-                 7.2, "#3f4b66", anchor="end"))
-    p.append("</svg>")
-    return "".join(p)
-
-
-def render_stats(user: dict[str, Any], repos: list[dict[str, Any]],
-                 cards: list[dict[str, Any]], commits: int,
-                 contrib: dict[str, Any]) -> str:
-    public_repos = int(user.get("public_repos") or len(repos))
-    total_stars = sum(int(r.get("stargazers_count") or 0) for r in repos)
-    current = int(contrib.get("current") or 0)
-    best = int(contrib.get("best") or 0)
-    year_total = int(contrib.get("total") or 0)
-    now = datetime.now(MOSCOW).strftime("%Y-%m-%d %H:%M")
-
-    p: list[str] = []
-    p.append(
-        '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="360" '
-        'viewBox="0 0 900 360" role="img" aria-labelledby="statsTitle statsDesc" '
-        'shape-rendering="crispEdges">'
-    )
-    p.append(
-        '<title id="statsTitle">Dirfiks3 GitHub stats</title>'
-        '<desc id="statsDesc">Live counters for commits, stars, public repositories and '
-        'contribution streaks, plus the four main repositories with language and stars.</desc>'
-    )
-    p.append("<defs>")
-    p.append(
-        '<linearGradient id="sbg" x1="0" y1="0" x2="1" y2="1">'
-        '<stop offset="0" stop-color="#070910"/><stop offset="0.55" stop-color="#0a0d17"/>'
-        '<stop offset="1" stop-color="#0e1220"/></linearGradient>'
-        '<linearGradient id="card" x1="0" y1="0" x2="1" y2="1">'
-        '<stop offset="0" stop-color="#0d1120"/><stop offset="1" stop-color="#080b14"/>'
-        '</linearGradient>'
-        '<pattern id="sgrid" width="30" height="30" patternUnits="userSpaceOnUse">'
-        '<path d="M30 0H0V30" fill="none" stroke="#1b2238" stroke-width="1" opacity="0.45"/>'
-        '</pattern>'
-        '<filter id="sglow" x="-40%" y="-40%" width="180%" height="180%">'
-        '<feGaussianBlur stdDeviation="4" result="b"/>'
-        '<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
-    )
-    p.append("</defs>")
-    p.append(rect(0, 0, 900, 360, "url(#sbg)"))
-    p.append(rect(0, 0, 900, 360, "url(#sgrid)"))
-
-    # header
-    p.append('<g><rect x="24" y="24" width="6" height="12" fill="#65d6a0"/>'
-             '<animate attributeName="opacity" values="1;0.25;1" dur="2.4s" '
-             'repeatCount="indefinite"/></g>')
-    p.append(txt(40, 35, "GITHUB / TELEMETRY", 11, "#dbe4ff", weight=700,
-                 extra='letter-spacing="2.2"'))
-    p.append(txt(876, 34, f"LIVE · SYNC {now} MSK", 8, "#6e7f9d", anchor="end",
-                 extra='letter-spacing="0.8"'))
-    p.append(rect(24, 46, 852, 1, "#26304a"))
-    p.append(txt(24, 60, f"@{USER}  ·  1Y CONTRIBUTIONS {year_total}", 7.4, "#56647f",
-                 extra='letter-spacing="0.8"'))
-
-    counters = [
-        ("TOTAL COMMITS", f"{commits:,}", "across owned repos", "#8c7cff"),
-        ("STARS", f"{total_stars:,}", "public repositories", "#ffd36e"),
-        ("PUBLIC REPOS", f"{public_repos:,}", "github.com/" + USER, "#65d6a0"),
-        ("STREAK", f"{current}d", f"best {best}d", "#ff79d8"),
-    ]
-    for i, (label, value, sub, color) in enumerate(counters):
-        cx = 24 + i * 216
-        p.append(rect(cx, 70, 204, 74, "url(#card)", 'stroke="#222a40"'))
-        p.append(rect(cx, 70, 204, 3, color, 'opacity="0.9"'))
-        p.append(rect(cx + 12, 86, 6, 6, color))
-        p.append(txt(cx + 24, 93, label, 7.2, "#7b8aa8", weight=700, extra='letter-spacing="1"'))
-        p.append(txt(cx + 12, 126, value, 27, "#edf3ff", weight=700))
-        p.append(txt(cx + 12, 138, sub, 7.2, "#56647f"))
-
-    # repository cards
-    for i, card in enumerate(cards):
-        col, row = i % 2, i // 2
-        cx = 24 + col * 438
-        cy = 160 + row * 97
-        p.append(rect(cx, cy, 414, 87, "url(#card)", 'stroke="#222a40"'))
-        p.append(rect(cx, cy, 3, 87, "#8c7cff", 'opacity="0.8"'))
-        p.append(txt(cx + 14, cy + 18, card["name"], 12, "#e7eeff", weight=700))
-        p.append(txt(cx + 400, cy + 17, f"0{i + 1}", 8, "#3f4b66", anchor="end", weight=700))
-        desc_lines = textwrap.wrap(str(card["description"] or "").strip(), width=64)[:2]
-        if not desc_lines:
-            desc_lines = ["No description yet."]
-        if len(textwrap.wrap(str(card["description"] or "").strip(), width=64)) > 2:
-            desc_lines[-1] = trunc(desc_lines[-1] + " …", 64)
-        p.append(txt(cx + 14, cy + 36, desc_lines[0], 7.6, "#8e9ab4"))
-        if len(desc_lines) > 1:
-            p.append(txt(cx + 14, cy + 47, desc_lines[1], 7.6, "#8e9ab4"))
-        lang = card["language"]
-        color = LANG_STYLE.get(lang, ("#7f8ea3", ""))[0]
-        p.append(rect(cx + 14, cy + 62, 7, 7, color))
-        p.append(txt(cx + 27, cy + 69, lang, 8, "#b9c5dc", weight=700))
-        p.append(txt(cx + 400, cy + 69, f"{stars(card['stars'])}  {card['stars']}", 8,
-                     "#ffd36e", anchor="end", weight=700))
-        p.append(txt(cx + 14, cy + 81, f"github.com/{USER}/{card['name']}", 6.8, "#43506b"))
-
-    p.append(rect(24, 344, 852, 1, "#1d2539"))
-    p.append(txt(24, 354, "RUST · C · ASM · TYPESCRIPT  /  LOCAL-FIRST  /  0 TELEMETRY",
-                 7, "#43506b", extra='letter-spacing="0.8"'))
-    p.append(txt(876, 354, "AUTO-GENERATED", 7, "#43506b", anchor="end",
-                 extra='letter-spacing="1"'))
-    p.append("</svg>")
-    return "".join(p)
-
-
-def fmt_bytes(value: int) -> str:
-    size = float(value)
-    for unit in ("B", "KB", "MB", "GB"):
-        if size < 1024 or unit == "GB":
-            return f"{size:.1f} {unit}" if unit != "B" else f"{int(size)} B"
-        size /= 1024
-    return f"{size:.1f} GB"
 
 
 def relative_time(iso: str) -> str:
     try:
         stamp = datetime.fromisoformat(iso.replace("Z", "+00:00"))
-        delta = datetime.now(timezone.utc) - stamp.astimezone(timezone.utc)
-        seconds = max(0, int(delta.total_seconds()))
+        now = datetime.now(stamp.tzinfo) if stamp.tzinfo else datetime.now()
+        seconds = max(0, int((now - stamp).total_seconds()))
         if seconds < 60:
             return "now"
         if seconds < 3600:
@@ -789,191 +268,470 @@ def relative_time(iso: str) -> str:
         return ""
 
 
+def fmt_bytes(value: int) -> str:
+    size = float(value)
+    for unit in ("B", "KB", "MB", "GB"):
+        if size < 1024 or unit == "GB":
+            return f"{int(size)} B" if unit == "B" else f"{size:.1f} {unit}"
+        size /= 1024
+    return f"{size:.1f} GB"
+
+
+# ---------------------------------------------------------------------------
+# SVG primitives: local fonts, flat monochrome tokens, vector dot-matrix type
+# ---------------------------------------------------------------------------
+
+def esc(value: Any) -> str:
+    return html.escape(str(value), quote=True)
+
+
+def n(value: float | int) -> str:
+    out = f"{float(value):.2f}".rstrip("0").rstrip(".")
+    return "0" if out in ("", "-0") else out
+
+
+def est_width(value: str, size: float, family: str = "sans",
+              tracking: float = 0.0) -> float:
+    """Conservative pixel-width estimate for local system font fallbacks."""
+    total = 0.0
+    for ch in value:
+        if family == "mono":
+            factor = 0.62
+        elif ch in "iljI.,'|!:;`":
+            factor = 0.32
+        elif ch in "frt()[]{}-/\\ ":
+            factor = 0.40
+        elif ch in "MW@%":
+            factor = 1.02
+        elif ch in "mw&":
+            factor = 0.95
+        elif ch.isupper():
+            factor = 0.78
+        else:
+            factor = 0.58
+        total += size * factor
+    return (total + max(0, len(value) - 1) * tracking) * 1.03
+
+
+def fit_text(value: Any, max_width: float, *, size: float,
+             family: str = "sans", tracking: float = 0.0) -> str:
+    clean = re.sub(r"\s+", " ", str(value or "")).strip()
+    if est_width(clean, size, family, tracking) <= max_width:
+        return clean
+    out: list[str] = []
+    for ch in clean:
+        if est_width("".join(out) + ch + "…", size, family, tracking) > max_width:
+            break
+        out.append(ch)
+    return ("".join(out).rstrip() + "…") if out else "…"
+
+
+def wrap_lines(value: Any, max_width: float, *, size: float,
+               max_lines: int = 2, family: str = "sans") -> list[str]:
+    clean = re.sub(r"\s+", " ", str(value or "")).strip()
+    if not clean:
+        return []
+    words = clean.split(" ")
+    lines: list[str] = []
+    index = 0
+    while index < len(words) and len(lines) < max_lines:
+        current = words[index]
+        index += 1
+        while index < len(words) and est_width(
+            f"{current} {words[index]}", size, family
+        ) <= max_width:
+            current += " " + words[index]
+            index += 1
+        if index < len(words) and len(lines) == max_lines - 1:
+            current = " ".join([current, *words[index:]])
+            index = len(words)
+        lines.append(fit_text(current, max_width, size=size, family=family))
+    return lines
+
+
+def theme_css() -> str:
+    rules: list[str] = []
+    light_rules: list[str] = []
+    for token, color in DARK.items():
+        rules.append(f".fill-{token}{{fill:{color}}}")
+        rules.append(f".stroke-{token}{{stroke:{color}}}")
+        light_rules.append(f".fill-{token}{{fill:{LIGHT[token]}}}")
+        light_rules.append(f".stroke-{token}{{stroke:{LIGHT[token]}}}")
+    rules.append(f".sans{{font-family:{SANS}}}.mono{{font-family:{MONO}}}")
+    return ("<style>" + "".join(rules)
+            + "@media (prefers-color-scheme: light){"
+            + "".join(light_rules) + "}</style>")
+
+
+def svg_open(uid: str, title: str, desc: str, height: int) -> list[str]:
+    return [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="900" height="{height}" '
+        f'viewBox="0 0 900 {height}" role="img" aria-labelledby="{uid}-title {uid}-desc">',
+        f'<title id="{uid}-title">{esc(title)}</title>',
+        f'<desc id="{uid}-desc">{esc(desc)}</desc>',
+        "<defs>",
+        theme_css(),
+        f'<pattern id="{uid}-dots" width="16" height="16" patternUnits="userSpaceOnUse">'
+        f'<circle cx="2" cy="2" r="0.9" fill="{DARK["line"]}" class="fill-line"/>'
+        "</pattern>",
+        "</defs>",
+        rect(0, 0, 900, height, "bg"),
+        f'<rect width="900" height="{height}" fill="url(#{uid}-dots)" opacity="0.18"/>',
+    ]
+
+
+def rect(left: float, top: float, width: float, height: float, tone: str = "surface",
+         *, stroke: str | None = None, rx: float = 0, opacity: float | None = None) -> str:
+    classes = []
+    fill = DARK.get(tone, tone)
+    if tone in DARK:
+        classes.append(f"fill-{tone}")
+    attrs = [
+        f'x="{n(left)}"', f'y="{n(top)}"', f'width="{n(width)}"', f'height="{n(height)}"',
+        f'fill="{esc(fill)}"',
+    ]
+    if stroke:
+        attrs.extend([f'stroke="{DARK[stroke]}"', f'stroke-width="1"'])
+        classes.append(f"stroke-{stroke}")
+    if rx:
+        attrs.append(f'rx="{n(rx)}"')
+    if opacity is not None:
+        attrs.append(f'opacity="{n(opacity)}"')
+    if classes:
+        attrs.append(f'class="{" ".join(classes)}"')
+    return "<rect " + " ".join(attrs) + "/>"
+
+
+def line(x1: float, y1: float, x2: float, y2: float, tone: str = "border") -> str:
+    return (f'<line x1="{n(x1)}" y1="{n(y1)}" x2="{n(x2)}" y2="{n(y2)}" '
+            f'stroke="{DARK[tone]}" stroke-width="1" class="stroke-{tone}"/>')
+
+
+def circle(cx: float, cy: float, radius: float, tone: str = "display",
+           opacity: float | None = None) -> str:
+    extra = f' opacity="{n(opacity)}"' if opacity is not None else ""
+    return (f'<circle cx="{n(cx)}" cy="{n(cy)}" r="{n(radius)}" '
+            f'fill="{DARK[tone]}" class="fill-{tone}"{extra}/>')
+
+
+def text(left: float, top: float, value: Any, *, size: float = 14,
+         tone: str = "primary", family: str = "sans", weight: int = 400,
+         anchor: str = "start", tracking: float | None = None) -> str:
+    font = MONO if family == "mono" else SANS
+    attrs = [
+        f'x="{n(left)}"', f'y="{n(top)}"', f'font-family="{esc(font)}"',
+        f'font-size="{n(size)}"', f'fill="{DARK[tone]}"', f'font-weight="{weight}"',
+        f'text-anchor="{anchor}"', f'class="{family} fill-{tone}"',
+    ]
+    if tracking is not None:
+        attrs.append(f'letter-spacing="{n(tracking)}"')
+    return "<text " + " ".join(attrs) + f">{esc(value)}</text>"
+
+
+def label(left: float, top: float, value: Any, tone: str = "secondary",
+          anchor: str = "start") -> str:
+    return text(left, top, value, size=11, tone=tone, family="mono",
+                anchor=anchor, tracking=1.0)
+
+
+def dot_matrix(value: str, left: float, top: float, *, pitch: float = 10,
+               radius: float = 3.1, tone: str = "display") -> list[str]:
+    out: list[str] = []
+    for char_index, char in enumerate(value.upper()):
+        glyph = DOT_GLYPHS.get(char)
+        if not glyph:
+            continue
+        for row_index, row_bits in enumerate(glyph):
+            for col_index, bit in enumerate(row_bits):
+                if bit == "1":
+                    cx = left + (char_index * 6 + col_index) * pitch + pitch / 2
+                    cy = top + row_index * pitch + pitch / 2
+                    out.append(circle(cx, cy, radius, tone))
+    return out
+
+
+def footer(p: list[str], left_text: str, y: float = 338) -> None:
+    p.append(line(40, y - 20, 860, y - 20, "border"))
+    p.append(label(40, y, left_text, "dim"))
+    p.append(label(860, y, "STATIC SVG", "dim", anchor="end"))
+
+
+# ---------------------------------------------------------------------------
+# Card renderers
+# ---------------------------------------------------------------------------
+
+def render_studio(commits: list[dict[str, str]]) -> str:
+    """Render assets/studio.svg from commit data and static profile facts."""
+    rows = commits[:4]
+    p = svg_open(
+        "studio",
+        "Slasher — local-first profile",
+        f"Stack: {STACK_TEXT}. Environment: {ENV_TEXT}. Recent GitHub commits.",
+        360,
+    )
+
+    # Primary layer: dot-matrix identity built entirely from circles.
+    p.append(label(40, 34, "DIRFIKS3"))
+    p.append(circle(156, 30, 4, "accent"))
+    p.append(label(168, 34, "LOCAL-FIRST"))
+    p.append(label(492, 34, "01", "dim", anchor="end"))
+    p.extend(dot_matrix("SLASHER", 40, 64, pitch=10, radius=3.2))
+
+    # Secondary layer: honest project stack and explicit working environment.
+    p.append(text(40, 172, "Rust · C · Assembly · TypeScript", size=18, weight=500))
+    p.append(text(40, 200, "Slint · Tauri v2 · local-first", size=18))
+    p.append(label(40, 240, "ENVIRONMENT", "dim"))
+    p.append(text(40, 262, ENV_TEXT, size=14, family="mono"))
+
+    # Asymmetric right rail: recent public commit telemetry, no boxed cards.
+    p.append(line(524, 32, 524, 328, "border"))
+    p.append(label(556, 34, "RECENT COMMITS"))
+    p.append(label(860, 34, f"{len(rows):02d}", "dim", anchor="end"))
+    if rows:
+        for index, commit in enumerate(rows):
+            top = 78 + index * 58
+            sha = (commit.get("sha") or "")[:7]
+            when = relative_time(commit.get("date") or "").upper()
+            when_w = est_width(when, 11, "mono", 0.4)
+            meta = fit_text(
+                f"{commit.get('repo') or 'repo'} · {sha}",
+                304 - when_w - 16, size=11, family="mono", tracking=0.4,
+            )
+            msg = fit_text(commit.get("msg") or "commit", 304, size=14)
+            p.append(text(556, top, meta, size=11, family="mono",
+                          tone="secondary", tracking=0.4))
+            p.append(text(860, top, when, size=11, family="mono", tone="dim",
+                          anchor="end", tracking=0.4))
+            p.append(text(556, top + 24, msg, size=14, tone="primary"))
+            if index < len(rows) - 1:
+                p.append(line(556, top + 40, 860, top + 40, "border"))
+    else:
+        p.append(label(556, 92, "[OFFLINE]", "accent"))
+        p.append(text(556, 118, "Commit data unavailable.", size=14, tone="secondary"))
+
+    p.append(line(40, 308, 492, 308, "border"))
+    p.append(label(40, 330, "NO EXTERNAL ASSETS", "dim"))
+    p.append(label(860, 330, "GITHUB DATA ONLY", "dim", anchor="end"))
+    p.append("</svg>")
+    return "".join(p)
+
+
+def render_stats(user: dict[str, Any], repos: list[dict[str, Any]],
+                 cards: list[dict[str, Any]], commits: int) -> str:
+    public_repos = int(user.get("public_repos") or len(repos))
+    total_stars = sum(int(repo.get("stargazers_count") or 0) for repo in repos)
+    followers = int(user.get("followers") or 0)
+
+    p = svg_open(
+        "stats",
+        "Dirfiks3 GitHub metrics",
+        "Indexed commit count, public repositories, stars, followers, and VoidVault.",
+        360,
+    )
+    p.append(label(40, 34, "GITHUB / OVERVIEW"))
+    p.append(label(860, 34, "INDEX / 02", "dim", anchor="end"))
+    p.append(line(40, 52, 860, 52, "border"))
+
+    p.append(label(40, 88, "COMMITS / INDEXED"))
+    p.append(text(40, 148, f"{commits:,}", size=48, family="mono",
+                  tone="display", weight=500))
+    p.append(label(40, 176, f"@{USER}", "dim"))
+
+    metrics = [
+        ("PUBLIC REPOS", public_repos),
+        ("STARS", total_stars),
+        ("FOLLOWERS", followers),
+    ]
+    for index, (name, value) in enumerate(metrics):
+        left = 400 + index * 156
+        p.append(label(left, 88, name, "secondary"))
+        p.append(text(left, 142, f"{value:,}", size=16, family="mono",
+                      tone="primary", weight=500))
+        p.append(rect(left, 158, 24, 2, "display"))
+
+    p.append(line(40, 202, 860, 202, "border"))
+    if cards:
+        card = cards[0]
+        p.append(label(40, 230, "FEATURED PROJECT"))
+        p.append(label(860, 230, str(card["language"]).upper(), "secondary", anchor="end"))
+        p.append(text(40, 258, card["name"], size=16, weight=500, tone="display"))
+        wrapped = wrap_lines(card["description"], 760, size=11, family="sans", max_lines=2)
+        for line_index, row in enumerate(wrapped):
+            p.append(text(40, 280 + line_index * 16, row, size=11, family="sans",
+                          tone="secondary"))
+        p.append(text(860, 258, f"STARS {int(card['stars']):,}", size=11, family="mono",
+                      tone="primary", anchor="end", tracking=0.6))
+
+    footer(p, "LOCAL-FIRST · SMALL INSPECTABLE TOOLS")
+    p.append("</svg>")
+    return "".join(p)
+
+
+def segment_counts(rows: list[dict[str, Any]], count: int = 48) -> list[int]:
+    weights = [max(0.0, float(row["percent"])) for row in rows]
+    total = sum(weights)
+    if total <= 0:
+        return [0] * len(rows)
+    raw = [weight / total * count for weight in weights]
+    base = [int(math.floor(value)) for value in raw]
+    remainder = count - sum(base)
+    order = sorted(range(len(raw)), key=lambda i: raw[i] - base[i], reverse=True)
+    for index in order[:remainder]:
+        base[index] += 1
+    return base
+
+
 def render_languages(rows: list[dict[str, Any]], repo_count: int) -> str:
     total_bytes = sum(int(row["bytes"]) for row in rows)
-    max_pct = max((float(row["percent"]) for row in rows), default=1.0) or 1.0
-    now = datetime.now(MOSCOW).strftime("%Y-%m-%d %H:%M")
-    p: list[str] = []
-    p.append(
-        '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="340" '
-        'viewBox="0 0 900 340" role="img" aria-labelledby="langTitle langDesc" '
-        'shape-rendering="crispEdges">'
-    )
-    p.append(
-        '<title id="langTitle">Dirfiks3 language distribution</title>'
-        '<desc id="langDesc">Percentage of code by language across all public repositories.</desc>'
-    )
-    p.append("<defs>")
-    p.append(
-        '<linearGradient id="lgbg" x1="0" y1="0" x2="1" y2="1">'
-        '<stop offset="0" stop-color="#070910"/><stop offset="0.55" stop-color="#0a0d17"/>'
-        '<stop offset="1" stop-color="#0e1220"/></linearGradient>'
-        '<pattern id="lggrid" width="30" height="30" patternUnits="userSpaceOnUse">'
-        '<path d="M30 0H0V30" fill="none" stroke="#1b2238" stroke-width="1" opacity="0.45"/>'
-        '</pattern>'
-    )
-    p.append("</defs>")
-    p.append(rect(0, 0, 900, 340, "url(#lgbg)"))
-    p.append(rect(0, 0, 900, 340, "url(#lggrid)"))
+    if len(rows) > 7:
+        rest = rows[7:]
+        display = rows[:7] + [{
+            "name": "Other",
+            "bytes": sum(int(row["bytes"]) for row in rest),
+            "percent": sum(float(row["percent"]) for row in rest),
+        }]
+    else:
+        display = list(rows)
+    max_pct = max((float(row["percent"]) for row in display), default=0.0) or 1.0
+    opacities = (1.0, 0.8, 0.64, 0.5, 0.38, 0.28, 0.2, 0.14)
 
-    p.append(rect(24, 24, 6, 12, "#8c7cff"))
-    p.append(txt(40, 35, "LANGUAGE MAP / ALL PUBLIC REPOS", 11, "#dbe4ff", weight=700,
-                 extra='letter-spacing="2.2"'))
-    p.append(txt(876, 34, f"LIVE · SYNC {now} MSK", 8, "#6e7f9d", anchor="end",
-                 extra='letter-spacing="0.8"'))
-    p.append(rect(24, 46, 852, 1, "#26304a"))
-    p.append(txt(24, 60, f"@{USER}  ·  {repo_count} REPOS  ·  {fmt_bytes(total_bytes)} OF CODE",
-                 7.4, "#56647f", extra='letter-spacing="0.8"'))
+    p = svg_open(
+        "languages",
+        "Language distribution by code bytes",
+        "Monochrome segmented distribution of language bytes from GitHub public repositories.",
+        360,
+    )
+    p.append(label(40, 34, "LANGUAGE MAP / BY BYTES"))
+    p.append(label(860, 34, f"{repo_count} INDEXED REPOS", "dim", anchor="end"))
+    p.append(line(40, 52, 860, 52, "border"))
 
-    # stacked distribution bar
-    bar_x, bar_y, bar_w, bar_h = 24, 72, 852, 20
-    cursor = float(bar_x)
-    for row in rows:
-        width = float(row["percent"]) / 100.0 * bar_w
-        if width <= 0:
-            continue
-        p.append(rect(cursor, bar_y, width, bar_h, str(row["color"])))
-        cursor += width
-    p.append(rect(bar_x, bar_y, bar_w, 1, "#ffffff", 'opacity="0.08"'))
+    p.append(label(40, 88, "PRIMARY LANGUAGE"))
+    if display:
+        p.append(text(40, 148, f"{float(display[0]['percent']):.1f}%", size=48,
+                      family="mono", tone="display", weight=500))
+        p.append(text(40, 176, fit_text(display[0]["name"], 330, size=14), size=14, weight=500))
+    else:
+        p.append(text(40, 142, "—", size=48, family="mono", tone="display"))
+        p.append(text(40, 176, "[NO DATA]", size=14, family="mono", tone="secondary"))
 
-    for i, row in enumerate(rows[:14]):
-        col = 0 if i < 7 else 1
-        line = i if col == 0 else i - 7
-        x0 = 24 if col == 0 else 462
-        y0 = 132 + line * 24
+    p.append(label(400, 88, "TOTAL INDEXED"))
+    p.append(text(400, 118, fmt_bytes(total_bytes), size=14, family="mono",
+                  weight=500))
+    p.append(label(680, 88, "LANGUAGES"))
+    p.append(text(680, 118, f"{len(rows):02d}", size=14, family="mono", weight=500))
+
+    # Signature segmented bar: 48 discrete square blocks with 2px gaps.
+    left, top, total_width, gap = 40.0, 196.0, 820.0, 2.0
+    block_width = (total_width - gap * 47) / 48
+    allocations = segment_counts(display, 48)
+    cursor = 0
+    for band_index, count in enumerate(allocations):
+        opacity = opacities[min(band_index, len(opacities) - 1)]
+        for _ in range(count):
+            x_pos = left + cursor * (block_width + gap)
+            p.append(rect(x_pos, top, block_width, 16, "display", opacity=opacity))
+            cursor += 1
+    if cursor < 48:
+        for index in range(cursor, 48):
+            x_pos = left + index * (block_width + gap)
+            p.append(rect(x_pos, top, block_width, 16, "border"))
+
+    for index, row in enumerate(display[:8]):
+        col, line_index = divmod(index, 4)
+        x_pos = 40.0 if col == 0 else 450.0
+        y_pos = 242 + line_index * 22
         pct = float(row["percent"])
-        bar_len = max(1.0, pct / max_pct * 150.0) if pct > 0 else 0.0
-        p.append(rect(x0, y0 - 8, 9, 9, str(row["color"])))
-        p.append(txt(x0 + 16, y0, trunc(row["name"], 18), 8.6, "#c9d4e8", weight=700))
-        p.append(rect(x0 + 150, y0 - 6, 150, 4, "#151b2b"))
-        if bar_len:
-            p.append(rect(x0 + 150, y0 - 6, bar_len, 4, str(row["color"])))
-        p.append(txt(x0 + 320, y0, f"{pct:.2f}%", 8.6, "#e7eeff", anchor="end", weight=700))
-        p.append(txt(x0 + 405, y0, fmt_bytes(int(row["bytes"])), 7.0, "#56647f", anchor="end"))
+        opacity = opacities[min(index, len(opacities) - 1)]
+        for tick in range(3):
+            p.append(rect(x_pos + tick * 5, y_pos - 8, 4, 8, "display", opacity=opacity))
+        p.append(text(x_pos + 24, y_pos, fit_text(row["name"], 124, size=11), size=11,
+                      tone="primary" if index < 2 else "secondary",
+                      weight=500 if index == 0 else 400))
+        p.append(rect(x_pos + 160, y_pos - 5, 130, 4, "border"))
+        fill_width = pct / max_pct * 130 if pct > 0 else 0
+        if fill_width:
+            p.append(rect(x_pos + 160, y_pos - 5, max(2.0, fill_width), 4, "display",
+                          opacity=opacity))
+        p.append(text(x_pos + 342, y_pos, f"{pct:.1f}%", size=11, family="mono",
+                      tone="primary", anchor="end"))
+        p.append(text(x_pos + 410, y_pos, fmt_bytes(int(row["bytes"])), size=11,
+                      family="mono", tone="dim", anchor="end"))
 
-    p.append(rect(24, 314, 852, 1, "#1d2539"))
-    p.append(txt(24, 327, "BYTES FROM GITHUB LANGUAGES API  /  NO THIRD-PARTY STATS",
-                 7, "#43506b", extra='letter-spacing="0.8"'))
-    p.append(txt(876, 327, "AUTO-GENERATED", 7, "#43506b", anchor="end",
-                 extra='letter-spacing="1"'))
+    footer(p, "GITHUB LANGUAGE BYTES · NUMERIC PRECISION")
     p.append("</svg>")
     return "".join(p)
 
 
 def render_commits(commits: list[dict[str, str]]) -> str:
-    now = datetime.now(MOSCOW).strftime("%Y-%m-%d %H:%M")
-    rows = commits[:8]
-    p: list[str] = []
-    p.append(
-        '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="340" '
-        'viewBox="0 0 900 340" role="img" aria-labelledby="commitTitle commitDesc" '
-        'shape-rendering="crispEdges">'
+    rows = commits[:6]
+    p = svg_open(
+        "commits",
+        "Recent GitHub commits",
+        "Latest public commits across indexed non-fork repositories for Dirfiks3.",
+        360,
     )
-    p.append(
-        '<title id="commitTitle">Dirfiks3 commit branch</title>'
-        '<desc id="commitDesc">Live branch with the latest commits from the Dirfiks3 repositories.</desc>'
-    )
-    p.append("<defs>")
-    p.append(
-        '<linearGradient id="cgbg" x1="0" y1="0" x2="1" y2="1">'
-        '<stop offset="0" stop-color="#070910"/><stop offset="0.55" stop-color="#0a0d17"/>'
-        '<stop offset="1" stop-color="#0e1220"/></linearGradient>'
-        '<pattern id="cggrid" width="30" height="30" patternUnits="userSpaceOnUse">'
-        '<path d="M30 0H0V30" fill="none" stroke="#1b2238" stroke-width="1" opacity="0.45"/>'
-        '</pattern>'
-        '<filter id="cglow" x="-40%" y="-40%" width="180%" height="180%">'
-        '<feGaussianBlur stdDeviation="3" result="b"/>'
-        '<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
-    )
-    p.append("</defs>")
-    p.append(rect(0, 0, 900, 340, "url(#cgbg)"))
-    p.append(rect(0, 0, 900, 340, "url(#cggrid)"))
-
-    p.append(rect(24, 24, 6, 12, "#65d6a0"))
-    p.append(txt(40, 35, "COMMIT BRANCH / LIVE", 11, "#dbe4ff", weight=700,
-                 extra='letter-spacing="2.2"'))
-    p.append(txt(876, 34, f"SYNC {now} MSK", 8, "#6e7f9d", anchor="end",
-                 extra='letter-spacing="0.8"'))
-    p.append(rect(24, 46, 852, 1, "#26304a"))
-    p.append(txt(24, 60, f"main  ·  last {len(rows)} commits  ·  @{USER}",
-                 7.4, "#56647f", extra='letter-spacing="0.8"'))
+    p.append(label(40, 34, "COMMIT LOG / RECENT"))
+    p.append(label(860, 34, f"LAST {len(rows):02d}", "dim", anchor="end"))
+    p.append(line(40, 52, 860, 52, "border"))
+    p.append(label(40, 76, f"@{USER} · PUBLIC NON-FORK REPOS", "secondary"))
+    p.append(label(860, 76, "NEWEST FIRST", "dim", anchor="end"))
 
     if rows:
-        top_y = 88
-        step = 28
-        last_y = top_y + (len(rows) - 1) * step
-        p.append(f'<path d="M72 {top_y - 8}V{last_y + 12}" fill="none" '
-                 'stroke="#394564" stroke-width="2"/>')
-        # decorative side lane that rejoins the main branch
-        for branch_index in (2, 5):
-            if branch_index < len(rows):
-                by = top_y + branch_index * step
-                p.append(f'<path d="M72 {by}C92 {by - 12} 108 {by + 12} 126 {by}'
-                         f'C108 {by + 16} 88 {by + 22} 72 {by + step}" fill="none" '
-                         'stroke="#8c7cff" stroke-width="2" opacity="0.55"/>')
-                p.append(rect(122, by - 4, 8, 8, "#8c7cff", 'opacity="0.8"'))
-        for i, commit in enumerate(rows):
-            cy = top_y + i * step
-            accent = ("#8c7cff", "#65d6a0", "#ff79d8")[i % 3]
-            p.append(rect(67, cy - 5, 10, 10, accent, 'stroke="#070910"'))
-            p.append(rect(69, cy - 3, 6, 6, "#0b0f1a", f'opacity="0.55"'))
-            repo = trunc(commit.get("repo") or "repo", 18)
+        first_cy = 106
+        last_cy = first_cy + (len(rows) - 1) * 35
+        p.append(line(48, first_cy, 48, last_cy, "line"))
+        for index, commit in enumerate(rows):
+            cy = first_cy + index * 35
+            p.append(rect(44, cy - 4, 8, 8, "display" if index == 0 else "secondary",
+                          opacity=1.0 if index < 3 else 0.65))
             sha = (commit.get("sha") or "")[:7]
-            msg = trunc(commit.get("msg") or "no message", 76)
-            when = relative_time(commit.get("date") or "")
-            p.append(txt(150, cy - 6, f"{repo}  ·  {sha}", 7.2, "#667792"))
-            p.append(txt(150, cy + 8, msg, 8.6, "#c9d4e8"))
-            p.append(txt(876, cy - 6, when, 7.2, "#667792", anchor="end"))
-            if i < len(rows) - 1:
-                p.append(rect(150, cy + 15, 726, 1, "#151c2d", 'opacity="0.8"'))
+            when = relative_time(commit.get("date") or "").upper()
+            when_w = est_width(when, 11, "mono", 0.3)
+            meta = fit_text(
+                f"{commit.get('repo') or 'repo'} · {sha}",
+                860 - 68 - when_w - 16, size=11, family="mono", tracking=0.3,
+            )
+            msg = fit_text(commit.get("msg") or "commit", 860 - 68 - when_w - 24, size=14)
+            p.append(text(68, cy - 3, meta, size=11, family="mono",
+                          tone="secondary", tracking=0.3))
+            p.append(text(860, cy - 3, when, size=11, family="mono", tone="dim",
+                          anchor="end", tracking=0.3))
+            p.append(text(68, cy + 14, msg,
+                          size=14, tone="primary" if index == 0 else "secondary"))
+            if index < len(rows) - 1:
+                p.append(line(68, cy + 25, 860, cy + 25, "border"))
     else:
-        p.append(txt(72, 150, "offline: no commits fetched", 10, "#ff8aa5", weight=700))
-        p.append(txt(72, 168, "run the workflow with GITHUB_TOKEN", 8, "#6e7f9d"))
+        p.append(label(40, 124, "[OFFLINE]", "accent"))
+        p.append(text(40, 150, "Commit data unavailable. Run the update workflow.",
+                      size=14, tone="secondary"))
 
-    p.append(rect(24, 314, 852, 1, "#1d2539"))
-    p.append(txt(24, 327, "MAIN BRANCH  /  GITHUB REST API  /  UPDATED EVERY 6 HOURS",
-                 7, "#43506b", extra='letter-spacing="0.8"'))
-    p.append(txt(876, 327, "AUTO-GENERATED", 7, "#43506b", anchor="end",
-                 extra='letter-spacing="1"'))
+    footer(p, "GITHUB REST API · SERVER-SIDE FETCH")
     p.append("</svg>")
     return "".join(p)
 
 
 def main() -> int:
     ASSETS.mkdir(parents=True, exist_ok=True)
-    log(f"token: {'present' if TOKEN else 'absent (public API fallback)'}")
+    log(f"GitHub token: {'present' if TOKEN else 'absent (public REST fallback)'}")
 
-    w = weather()
     user = user_info()
     repos = repositories()
-    langs, language_rows = language_stats(repos)
-    all_commits = recent_commits(repos)
-    commits_log = all_commits[:8]
-    commit_total = total_commits(repos)
-    contrib = contributions()
-    if not contrib.get("days"):
-        contrib = commit_date_fallback(all_commits)
-    if not commit_total and contrib.get("total"):
-        commit_total = int(contrib["total"])
+    language_rows = language_stats(repos)
+    all_commits, commit_total = recent_commits(repos)
     cards = repo_card_data(repos)
 
-    log(f"weather: {w.get('temperature_2m')}C, code {w.get('weather_code')}")
-    log(f"repos: {len(repos)}, commits: {commit_total}, streak: "
-        f"{contrib.get('current')}/{contrib.get('best')}")
-    log(f"log lines: {len(commits_log)}; languages: {', '.join(langs)}")
-    log("language share: " + ", ".join(
-        f"{row['name']} {row['percent']:.1f}%" for row in language_rows[:6]))
+    log(f"indexed repos: {len(repos)}, commits: {commit_total}, "
+        f"recent log rows: {len(all_commits)}, languages: {len(language_rows)}")
 
-    studio = render_studio(w, commits_log, langs, user)
-    stats = render_stats(user, repos, cards, commit_total, contrib)
-    languages = render_languages(language_rows, len(repos))
-    commits_svg = render_commits(all_commits[:8])
-
-    (ASSETS / "studio.svg").write_text(studio, encoding="utf-8")
-    (ASSETS / "stats.svg").write_text(stats, encoding="utf-8")
-    (ASSETS / "languages.svg").write_text(languages, encoding="utf-8")
-    (ASSETS / "commits.svg").write_text(commits_svg, encoding="utf-8")
-    log("wrote assets/studio.svg, assets/stats.svg, assets/languages.svg, assets/commits.svg")
+    outputs = {
+        "studio.svg": render_studio(all_commits[:8]),
+        "stats.svg": render_stats(user, repos, cards, commit_total),
+        "languages.svg": render_languages(language_rows, len(repos)),
+        "commits.svg": render_commits(all_commits),
+    }
+    for filename, content in outputs.items():
+        (ASSETS / filename).write_text(content, encoding="utf-8")
+    log("wrote " + ", ".join(f"assets/{name}" for name in outputs))
     return 0
 
 
